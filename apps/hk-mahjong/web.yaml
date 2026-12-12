@@ -22,6 +22,11 @@ spec:
         app: hk-mahjong
     spec:
       automountServiceAccountToken: false
+      # Private saxocellphone GHCR images use this pull secret. Runko's
+      # maas-dev copy is gone with that deploy; hipfire still uses the
+      # same secret name for ghcr.io/saxocellphone/*.
+      imagePullSecrets:
+        - name: ghcr-saxocellphone
       securityContext:
         seccompProfile:
           type: RuntimeDefault
