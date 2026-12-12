@@ -766,6 +766,30 @@ resource "cloudflare_dns_record" "runko_dev" {
   zone_id = local.zone_id
 }
 
+# HK Mahjong (static wasm). The zone wildcard and the tunnel wildcard
+# already send this host to ingress-nginx; the Host rule lives in
+# apps/hk-mahjong/ingress.yaml. This explicit record follows the
+# opencode/runko habit of naming every real service anyway. No Access
+# app: the site is anonymous static content.
+resource "cloudflare_dns_record" "mahjong" {
+  comment         = "HK Mahjong web; rides the tunnel wildcard to ingress-nginx"
+  content         = "${local.tunnel_id}.cfargotunnel.com"
+  data            = null
+  name            = "mahjong.victornazzaro.com"
+  priority        = null
+  private_routing = null
+  proxied         = true
+  settings = {
+    flatten_cname = false
+    ipv4_only     = false
+    ipv6_only     = false
+  }
+  tags    = []
+  ttl     = 1
+  type    = "CNAME"
+  zone_id = local.zone_id
+}
+
 # Edge caching for the Runko public host (added for external-traffic
 # readiness, 2026-07-10). Cloudflare never caches HTML without an explicit
 # cache rule; this one makes the ORIGIN's Cache-Control headers the single

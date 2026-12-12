@@ -27,6 +27,7 @@ k8s-cluster/
 │   ├── mirotalkc2c/            #   WebRTC video conferencing
 │   ├── coturn/                 #   TURN/STUN relay for WebRTC
 │   ├── gaming/                 #   Game-server sandbox (Docker-in-Docker)
+│   ├── hk-mahjong/             #   Hong Kong mahjong (static wasm)
 │   ├── cloudflared/            #   Cloudflare Tunnel (external access)
 │   ├── terraform-state/        #   MinIO S3 backend for Terraform state
 │   └── amd-gpu-device-plugin/  #   AMD GPU scheduling
@@ -155,6 +156,7 @@ SOPS_AGE_KEY_FILE=./key.txt sops -e -i path/to/new-secret.yaml
 | mirotalkc2c | Peer-to-peer WebRTC video conferencing |
 | coturn | TURN/STUN relay that makes WebRTC work across NAT |
 | gaming | Docker-in-Docker sandbox for game servers |
+| hk-mahjong | Hong Kong mahjong table, static wasm served like the Runko web image |
 | cloudflared | Cloudflare Tunnel exposing select services externally behind CF Access |
 | terraform-state | MinIO (S3-compatible) backend for Terraform state |
 | amd-gpu-device-plugin | Advertises AMD GPUs to the scheduler for the inference workloads |

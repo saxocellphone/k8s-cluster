@@ -1,0 +1,77 @@
+# Static HK Mahjong table. The image is built from nazzaro/hk-mahjong
+# (`make web` → dist/web, served by nginxinc/nginx-unprivileged on 8080,
+# the same base and port as runko's web image). The release-images
+# workflow in that repo pushes ghcr.io/saxocellphone/hk-mahjong and pins
+# the digest into kustomization.yaml; Argo CD rolls the pod from git.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hk-mahjong
+  namespace: hk-mahjong
+  labels:
+    app: hk-mahjong
+    app.kubernetes.io/part-of: hk-mahjong
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: hk-mahjong
+  template:
+    metadata:
+      labels:
+        app: hk-mahjong
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: web
+          image: ghcr.io/saxocellphone/hk-mahjong:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 101
+            capabilities:
+              drop:
+                - ALL
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hk-mahjong
+  namespace: hk-mahjong
+  labels:
+    app: hk-mahjong
+    app.kubernetes.io/part-of: hk-mahjong
+spec:
+  type: ClusterIP
+  selector:
+    app: hk-mahjong
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
