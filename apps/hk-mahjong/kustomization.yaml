@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - web.yaml
+  - ingress.yaml
+images:
+  # Digest-pinned GitOps, same shape as the retired runko web pin.
+  # nazzaro/hk-mahjong's release-images workflow sets `digest` on this
+  # entry (yq, selected by name) after each image push. Until that
+  # first pin, the Deployment's :latest tag is what renders. The name
+  # must stay exactly ghcr.io/saxocellphone/hk-mahjong.
+  - name: ghcr.io/saxocellphone/hk-mahjong

@@ -1,0 +1,36 @@
+# Two hosts, same as runko's web ingress: LAN via *.k8s.home and the
+# public name via the Cloudflare tunnel. TLS for the public host stops at
+# Cloudflare (proxied CNAME, Universal SSL). The tunnel wildcard
+# *.victornazzaro.com already forwards to ingress-nginx, so this Host
+# rule is what selects the Service. No Cloudflare Access app: the table
+# is anonymous static content, the same posture as runko prod.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: hk-mahjong
+  namespace: hk-mahjong
+  labels:
+    app.kubernetes.io/part-of: hk-mahjong
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: mahjong.k8s.home
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: hk-mahjong
+                port:
+                  number: 80
+    - host: mahjong.victornazzaro.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: hk-mahjong
+                port:
+                  number: 80
