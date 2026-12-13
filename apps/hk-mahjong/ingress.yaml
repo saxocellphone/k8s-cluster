@@ -4,6 +4,11 @@
 # *.victornazzaro.com already forwards to ingress-nginx, so this Host
 # rule is what selects the Service. No Cloudflare Access app: the table
 # is anonymous static content, the same posture as runko prod.
+#
+# Both hosts serve the dev server so a pushed build shows up without the
+# image pipeline. Uploads are a gzip tarball of about 20MiB, so the body
+# limit is raised for this Ingress only. Point the backends back at
+# hk-mahjong to serve the pinned release image again.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -11,6 +16,10 @@ metadata:
   namespace: hk-mahjong
   labels:
     app.kubernetes.io/part-of: hk-mahjong
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "64m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "120"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "120"
 spec:
   ingressClassName: nginx
   rules:
@@ -21,7 +30,7 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: hk-mahjong
+                name: hk-mahjong-dev
                 port:
                   number: 80
     - host: mahjong.victornazzaro.com
@@ -31,6 +40,6 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: hk-mahjong
+                name: hk-mahjong-dev
                 port:
                   number: 80

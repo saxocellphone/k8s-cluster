@@ -4,6 +4,13 @@ resources:
   - namespace.yaml
   - web.yaml
   - ingress.yaml
+  - dev.yaml
+generators:
+  - dev-token-secret-generator.yaml
+configMapGenerator:
+  - name: hk-mahjong-dev
+    files:
+      - server.py=dev-server.py
 images:
   # Digest-pinned GitOps, same shape as the retired runko web pin.
   # nazzaro/hk-mahjong's release-images workflow sets `digest` on this
