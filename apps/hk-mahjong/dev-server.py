@@ -79,6 +79,9 @@ def publish(blob):
             names = []
             for member in tar.getmembers():
                 name = os.path.basename(member.name)
+                # macOS tar stores AppleDouble metadata as ._filename.
+                if name.startswith("._") or member.isdir():
+                    continue
                 if not member.isfile() or name not in ALLOWED or name != member.name:
                     raise ValueError("unexpected archive member")
                 names.append(name)
