@@ -20,4 +20,4 @@ images:
   # first pin, the Deployment's :latest tag is what renders. The name
   # must stay exactly ghcr.io/saxocellphone/hk-mahjong.
   - name: ghcr.io/saxocellphone/hk-mahjong
-    digest: sha256:2e47dd7ba0667fe9b658a6a74079674e155ec97ab7904f0d21c9b6fa52a4ed4b
+    digest: sha256:2a0f01b14bddc472cc47d1891de84f6641fc5b97ddb3c78de840c69c3e6b6991
