@@ -5,8 +5,11 @@ resources:
   - web.yaml
   - ingress.yaml
   - dev.yaml
+  - server-dev.yaml
 generators:
   - dev-token-secret-generator.yaml
+  - hk-mahjong-db-creds-generator.yaml
+  - hk-mahjong-server-secrets-generator.yaml
 configMapGenerator:
   - name: hk-mahjong-dev
     files:

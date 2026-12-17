@@ -1,0 +1,13 @@
+# Database on the shared Cluster/platform-postgres. No per-app cluster and no PVC.
+# Role hk_mahjong is added by platform-postgres-hk-mahjong-role.patch.yaml.
+# Dev only. The production database hk_mahjong is not created.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: hk-mahjong-dev
+  namespace: database
+spec:
+  name: hk_mahjong_dev
+  owner: hk_mahjong
+  cluster:
+    name: platform-postgres
