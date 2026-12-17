@@ -1,0 +1,12 @@
+# ksops generator. The encrypted file is created in saxocellphone/k8s-cluster
+# from hk-mahjong-db-creds-secret.example.yaml. Do not commit plaintext.
+apiVersion: viaduct.ai/v1
+kind: ksops
+metadata:
+  name: hk-mahjong-db-creds-generator
+  annotations:
+    config.kubernetes.io/function: |
+      exec:
+        path: ksops
+files:
+  - ./hk-mahjong-db-creds-secret.yaml

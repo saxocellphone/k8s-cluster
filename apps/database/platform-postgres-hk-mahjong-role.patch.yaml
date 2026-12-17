@@ -1,0 +1,20 @@
+# Kustomize strategic-merge patch for apps/database/platform-postgres.yaml.
+# List this file under patches in apps/database/kustomization.yaml.
+# Do not kubectl apply this file by itself: a partial Cluster apply can drop
+# storage, bootstrap, and affinity from Cluster/platform-postgres.
+#
+# There is no PgBouncer Pooler. Phase 1 connects to platform-postgres-rw.
+# passwordSecret hk-mahjong-db-creds is the SOPS basic-auth Secret in namespace database.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: platform-postgres
+  namespace: database
+spec:
+  managed:
+    roles:
+      - name: hk_mahjong
+        ensure: present
+        login: true
+        passwordSecret:
+          name: hk-mahjong-db-creds
