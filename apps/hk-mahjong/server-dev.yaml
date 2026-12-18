@@ -50,7 +50,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: migrate-and-seed
-          image: ghcr.io/saxocellphone/hk-mahjong-server-dev@sha256:8154d3d60658710ad3d143d6844f1cc3aeb2ea66c2936867952dcfe638cd9890
+          image: ghcr.io/saxocellphone/hk-mahjong-server-dev@sha256:863556ad6bcc629a3448f1b9004c3f8bec1034d91ef5cdfc37a133a1155403c7
           args: ["migrate", "--seed-bots=true"]
           env:
             - name: PGHOST
@@ -85,7 +85,7 @@ spec:
                 - ALL
       containers:
         - name: server
-          image: ghcr.io/saxocellphone/hk-mahjong-server-dev@sha256:8154d3d60658710ad3d143d6844f1cc3aeb2ea66c2936867952dcfe638cd9890
+          image: ghcr.io/saxocellphone/hk-mahjong-server-dev@sha256:863556ad6bcc629a3448f1b9004c3f8bec1034d91ef5cdfc37a133a1155403c7
           args: ["serve", "--listen=:8080", "--metrics=:9090"]
           ports:
             - name: http
