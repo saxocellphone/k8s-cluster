@@ -156,7 +156,7 @@ SOPS_AGE_KEY_FILE=./key.txt sops -e -i path/to/new-secret.yaml
 | mirotalkc2c | Peer-to-peer WebRTC video conferencing |
 | coturn | TURN/STUN relay that makes WebRTC work across NAT |
 | gaming | Docker-in-Docker sandbox for game servers |
-| hk-mahjong | Hong Kong mahjong: production on mahjongbirdy.com, dev on mahjong.victornazzaro.com |
+| hk-mahjong | Hong Kong mahjong: production on mahjongbirdy.com, dev on dev.mahjongbirdy.com |
 | cloudflared | Cloudflare Tunnel exposing select services externally behind CF Access |
 | terraform-state | MinIO (S3-compatible) backend for Terraform state |
 | amd-gpu-device-plugin | Advertises AMD GPUs to the scheduler for the inference workloads |

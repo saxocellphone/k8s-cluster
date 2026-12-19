@@ -1,4 +1,4 @@
-# Dev server for mahjong.victornazzaro.com. It serves the last bundle
+# Dev server for dev.mahjongbirdy.com. It serves the last bundle
 # pushed by the Mac or a Cursor cloud agent, and open pages reload when
 # that bundle changes. The release Deployment stays in place so the
 # Ingress can point back at the pinned image.

@@ -4,7 +4,7 @@
 # Build it from the same Dockerfile.server (CGO_ENABLED=0, no -tags devmode):
 #   docker build -f Dockerfile.server -t ghcr.io/saxocellphone/hk-mahjong-server-dev:latest .
 # Database hk_mahjong_dev is separate from hk_mahjong. No PVC. No pooler.
-# Ingress hk-mahjong-api on mahjong.victornazzaro.com sends each Connect
+# Ingress hk-mahjong-api on dev.mahjongbirdy.com sends each Connect
 # service prefix to this Service. A single Prefix path /hkmj.v1. does not
 # match /hkmj.v1.<Service>/<Method> (ingress prefix matching is segment-wise).
 # carbon-node is NotReady, so the pod stays off that hostname.
@@ -94,7 +94,7 @@ spec:
               containerPort: 9090
           env:
             - name: HKMJ_PUBLIC_URL
-              value: "https://mahjong.victornazzaro.com"
+              value: "https://dev.mahjongbirdy.com"
             - name: HKMJ_DRAIN_TIMEOUT
               value: "30s"
             # Flannel pod CIDRs are 10.244.{2,3,9,12,14}.0/24. The ingress-nginx
@@ -174,7 +174,7 @@ spec:
 
 ---
 # ConnectRPC ingress for the dev server. Same proxy annotations as the
-# source Ingress hk-mahjong-api. TLS for mahjong.victornazzaro.com stops at
+# source Ingress hk-mahjong-api. TLS for dev.mahjongbirdy.com stops at
 # Cloudflare Tunnel. Each Connect service is its own Prefix path because
 # /hkmj.v1. does not match /hkmj.v1.AuthService/CreateGuest.
 apiVersion: networking.k8s.io/v1
@@ -192,7 +192,7 @@ metadata:
 spec:
   ingressClassName: nginx
   rules:
-    - host: mahjong.victornazzaro.com
+    - host: dev.mahjongbirdy.com
       http:
         paths:
           - path: /hkmj.v1.AuthService

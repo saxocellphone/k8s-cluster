@@ -398,11 +398,11 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "homelab" {
         path           = null
         service        = "http://ingress-nginx-controller.ingress-nginx.svc.cluster.local:80"
       },
-      # ---- mahjongbirdy.com (HK Mahjong production) ------------------------
+      # ---- mahjongbirdy.com (HK Mahjong production and dev) ----------------
       # A separate zone, so *.victornazzaro.com does not cover it. The apex
       # needs its own entry. Both go to ingress-nginx; Host rules live in
       # apps/hk-mahjong/. www.mahjongbirdy.com is an edge redirect and never
-      # reaches the tunnel. mahjong.victornazzaro.com stays the dev host.
+      # reaches the tunnel. Dev is dev.mahjongbirdy.com.
       {
         hostname       = "mahjongbirdy.com"
         origin_request = null
@@ -783,12 +783,10 @@ resource "cloudflare_dns_record" "runko_dev" {
   zone_id = local.zone_id
 }
 
-# HK Mahjong dev (static wasm + live push). The zone wildcard and the
-# tunnel wildcard already send this host to ingress-nginx; the Host rule
-# lives in apps/hk-mahjong/ingress.yaml. Production is mahjongbirdy.com.
-# No Access app: the site is anonymous static content.
+# Former HK Mahjong public host. The record stays proxied so the edge
+# redirect below can run. The table itself is no longer served here.
 resource "cloudflare_dns_record" "mahjong" {
-  comment         = "HK Mahjong web; rides the tunnel wildcard to ingress-nginx"
+  comment         = "301 to dev.mahjongbirdy.com; never reaches origin"
   content         = "${local.tunnel_id}.cfargotunnel.com"
   data            = null
   name            = "mahjong.victornazzaro.com"
@@ -1245,10 +1243,10 @@ resource "cloudflare_zero_trust_access_application" "runkorepo_dev" {
 }
 
 # =============================================================================
-# mahjongbirdy.com - HK Mahjong production domain. Zone
-# 5a1e55b8ca56570b7c20b793657455d2 already exists and is imported. Dev stays
-# on mahjong.victornazzaro.com. Apply this module; do not edit the zone in
-# the Cloudflare dashboard.
+# mahjongbirdy.com - HK Mahjong production and dev domain. Zone
+# 5a1e55b8ca56570b7c20b793657455d2 already exists and is imported. Dev is
+# dev.mahjongbirdy.com. Apply this module; do not edit the zone in the
+# Cloudflare dashboard.
 #
 # After GoDaddy nameservers move to Cloudflare, delete any imported parking
 # A records before the apex CNAME can be created. The zone currently holds
@@ -1260,6 +1258,25 @@ resource "cloudflare_dns_record" "mahjongbirdy" {
   content         = "${local.tunnel_id}.cfargotunnel.com"
   data            = null
   name            = "mahjongbirdy.com"
+  priority        = null
+  private_routing = null
+  proxied         = true
+  settings = {
+    flatten_cname = false
+    ipv4_only     = false
+    ipv6_only     = false
+  }
+  tags    = []
+  ttl     = 1
+  type    = "CNAME"
+  zone_id = cloudflare_zone.mahjongbirdy.id
+}
+
+resource "cloudflare_dns_record" "mahjongbirdy_dev" {
+  comment         = "HK Mahjong dev; no Access app"
+  content         = "${local.tunnel_id}.cfargotunnel.com"
+  data            = null
+  name            = "dev.mahjongbirdy.com"
   priority        = null
   private_routing = null
   proxied         = true
@@ -1348,6 +1365,33 @@ resource "cloudflare_ruleset" "mahjongbirdy_www_redirect" {
 resource "cloudflare_tiered_cache" "mahjongbirdy" {
   zone_id = cloudflare_zone.mahjongbirdy.id
   value   = "on"
+}
+
+# Old public host -> current dev host. This zone had no dynamic-redirect
+# ruleset before. Apply only after mahjongbirdy.com nameservers are live,
+# or the current public URL redirects to a host that does not resolve yet.
+resource "cloudflare_ruleset" "mahjong_old_host_redirect" {
+  zone_id = local.zone_id
+  name    = "Redirect rules"
+  kind    = "zone"
+  phase   = "http_request_dynamic_redirect"
+  rules = [
+    {
+      ref         = "mahjong_victornazzaro_to_dev"
+      description = "mahjong.victornazzaro.com -> dev.mahjongbirdy.com"
+      expression  = "(http.host eq \"mahjong.victornazzaro.com\")"
+      action      = "redirect"
+      action_parameters = {
+        from_value = {
+          status_code = 301
+          target_url = {
+            expression = "concat(\"https://dev.mahjongbirdy.com\", http.request.uri.path)"
+          }
+          preserve_query_string = true
+        }
+      }
+    },
+  ]
 }
 
 output "mahjongbirdy_name_servers" {
