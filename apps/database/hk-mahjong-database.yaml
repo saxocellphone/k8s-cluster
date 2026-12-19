@@ -1,6 +1,18 @@
-# Database on the shared Cluster/platform-postgres. No per-app cluster and no PVC.
-# Role hk_mahjong is added by platform-postgres-hk-mahjong-role.patch.yaml.
-# Dev only. The production database hk_mahjong is not created.
+# Databases on the shared Cluster/platform-postgres. No per-app cluster and no PVC.
+# Dev stays on role hk_mahjong and database hk_mahjong_dev.
+# Production uses a separate role and database so the two environments cannot
+# share credentials or rows.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: hk-mahjong
+  namespace: database
+spec:
+  name: hk_mahjong
+  owner: hk_mahjong_prod
+  cluster:
+    name: platform-postgres
+---
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
 metadata:

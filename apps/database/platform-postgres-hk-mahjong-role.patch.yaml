@@ -4,7 +4,8 @@
 # storage, bootstrap, and affinity from Cluster/platform-postgres.
 #
 # There is no PgBouncer Pooler. Phase 1 connects to platform-postgres-rw.
-# passwordSecret hk-mahjong-db-creds is the SOPS basic-auth Secret in namespace database.
+# passwordSecret hk-mahjong-db-creds is the SOPS basic-auth Secret for the
+# live dev role. passwordSecret hk-mahjong-prod-db-creds is the production role.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
@@ -18,3 +19,8 @@ spec:
         login: true
         passwordSecret:
           name: hk-mahjong-db-creds
+      - name: hk_mahjong_prod
+        ensure: present
+        login: true
+        passwordSecret:
+          name: hk-mahjong-prod-db-creds

@@ -17,3 +17,14 @@ locals {
   runko_zone_id = "22c98370a4a05b3ea52606283a40cc69"
   tunnel_id     = "1e1fd0a8-4d55-4eb1-ba74-2e6829b36100"
 }
+
+# HK Mahjong production domain. The zone already exists in the account
+# (pending nameserver cutover from GoDaddy) and is imported rather than
+# created a second time. DNS records use this resource id.
+resource "cloudflare_zone" "mahjongbirdy" {
+  account = {
+    id = local.account_id
+  }
+  name = "mahjongbirdy.com"
+  type = "full"
+}

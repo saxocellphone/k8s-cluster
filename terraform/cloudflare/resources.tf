@@ -398,6 +398,23 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "homelab" {
         path           = null
         service        = "http://ingress-nginx-controller.ingress-nginx.svc.cluster.local:80"
       },
+      # ---- mahjongbirdy.com (HK Mahjong production) ------------------------
+      # A separate zone, so *.victornazzaro.com does not cover it. The apex
+      # needs its own entry. Both go to ingress-nginx; Host rules live in
+      # apps/hk-mahjong/. www.mahjongbirdy.com is an edge redirect and never
+      # reaches the tunnel. mahjong.victornazzaro.com stays the dev host.
+      {
+        hostname       = "mahjongbirdy.com"
+        origin_request = null
+        path           = null
+        service        = "http://ingress-nginx-controller.ingress-nginx.svc.cluster.local:80"
+      },
+      {
+        hostname       = "*.mahjongbirdy.com"
+        origin_request = null
+        path           = null
+        service        = "http://ingress-nginx-controller.ingress-nginx.svc.cluster.local:80"
+      },
       {
         hostname       = null
         origin_request = null
@@ -766,11 +783,10 @@ resource "cloudflare_dns_record" "runko_dev" {
   zone_id = local.zone_id
 }
 
-# HK Mahjong (static wasm). The zone wildcard and the tunnel wildcard
-# already send this host to ingress-nginx; the Host rule lives in
-# apps/hk-mahjong/ingress.yaml. This explicit record follows the
-# opencode/runko habit of naming every real service anyway. No Access
-# app: the site is anonymous static content.
+# HK Mahjong dev (static wasm + live push). The zone wildcard and the
+# tunnel wildcard already send this host to ingress-nginx; the Host rule
+# lives in apps/hk-mahjong/ingress.yaml. Production is mahjongbirdy.com.
+# No Access app: the site is anonymous static content.
 resource "cloudflare_dns_record" "mahjong" {
   comment         = "HK Mahjong web; rides the tunnel wildcard to ingress-nginx"
   content         = "${local.tunnel_id}.cfargotunnel.com"
@@ -1226,4 +1242,114 @@ resource "cloudflare_zero_trust_access_application" "runkorepo_dev" {
       precedence = 1
     },
   ]
+}
+
+# =============================================================================
+# mahjongbirdy.com - HK Mahjong production domain. Zone
+# 5a1e55b8ca56570b7c20b793657455d2 already exists and is imported. Dev stays
+# on mahjong.victornazzaro.com. Apply this module; do not edit the zone in
+# the Cloudflare dashboard.
+#
+# After GoDaddy nameservers move to Cloudflare, delete any imported parking
+# A records before the apex CNAME can be created. The zone currently holds
+# no DNS records.
+# =============================================================================
+
+resource "cloudflare_dns_record" "mahjongbirdy" {
+  comment         = "HK Mahjong prod; no Access app"
+  content         = "${local.tunnel_id}.cfargotunnel.com"
+  data            = null
+  name            = "mahjongbirdy.com"
+  priority        = null
+  private_routing = null
+  proxied         = true
+  settings = {
+    flatten_cname = false
+    ipv4_only     = false
+    ipv6_only     = false
+  }
+  tags    = []
+  ttl     = 1
+  type    = "CNAME"
+  zone_id = cloudflare_zone.mahjongbirdy.id
+}
+
+resource "cloudflare_dns_record" "mahjongbirdy_www" {
+  comment         = "301 -> apex via the dynamic-redirect ruleset; never reaches origin"
+  content         = "mahjongbirdy.com"
+  data            = null
+  name            = "www.mahjongbirdy.com"
+  priority        = null
+  private_routing = null
+  proxied         = true
+  settings = {
+    flatten_cname = false
+    ipv4_only     = false
+    ipv6_only     = false
+  }
+  tags    = []
+  ttl     = 1
+  type    = "CNAME"
+  zone_id = cloudflare_zone.mahjongbirdy.id
+}
+
+resource "cloudflare_dns_record" "mahjongbirdy_spf" {
+  comment         = "No mail originates from this domain"
+  content         = "\"v=spf1 -all\""
+  data            = null
+  name            = "mahjongbirdy.com"
+  priority        = null
+  private_routing = null
+  proxied         = false
+  tags            = []
+  ttl             = 1
+  type            = "TXT"
+  zone_id         = cloudflare_zone.mahjongbirdy.id
+}
+
+resource "cloudflare_dns_record" "mahjongbirdy_dmarc" {
+  comment         = "Reject mail that claims this domain"
+  content         = "\"v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s\""
+  data            = null
+  name            = "_dmarc.mahjongbirdy.com"
+  priority        = null
+  private_routing = null
+  proxied         = false
+  tags            = []
+  ttl             = 1
+  type            = "TXT"
+  zone_id         = cloudflare_zone.mahjongbirdy.id
+}
+
+resource "cloudflare_ruleset" "mahjongbirdy_www_redirect" {
+  zone_id = cloudflare_zone.mahjongbirdy.id
+  name    = "Redirect rules"
+  kind    = "zone"
+  phase   = "http_request_dynamic_redirect"
+  rules = [
+    {
+      ref         = "mahjongbirdy_www_to_apex"
+      description = "www.mahjongbirdy.com -> mahjongbirdy.com"
+      expression  = "(http.host eq \"www.mahjongbirdy.com\")"
+      action      = "redirect"
+      action_parameters = {
+        from_value = {
+          status_code = 301
+          target_url = {
+            expression = "concat(\"https://mahjongbirdy.com\", http.request.uri.path)"
+          }
+          preserve_query_string = true
+        }
+      }
+    },
+  ]
+}
+
+resource "cloudflare_tiered_cache" "mahjongbirdy" {
+  zone_id = cloudflare_zone.mahjongbirdy.id
+  value   = "on"
+}
+
+output "mahjongbirdy_name_servers" {
+  value = cloudflare_zone.mahjongbirdy.name_servers
 }

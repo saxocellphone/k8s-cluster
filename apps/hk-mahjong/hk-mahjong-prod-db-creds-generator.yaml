@@ -1,0 +1,13 @@
+# ksops generator for the namespace-local copy of hk-mahjong-prod-db-creds.
+# Same username and password as apps/database/hk-mahjong-prod-db-creds-secret.yaml.
+# Kubernetes Secrets are namespace-scoped, so the server cannot read the database namespace copy.
+apiVersion: viaduct.ai/v1
+kind: ksops
+metadata:
+  name: hk-mahjong-prod-db-creds-generator
+  annotations:
+    config.kubernetes.io/function: |
+      exec:
+        path: ksops
+files:
+  - ./hk-mahjong-prod-db-creds-secret.yaml
