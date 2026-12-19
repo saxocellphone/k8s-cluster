@@ -1,9 +1,9 @@
 # Two hosts, same as runko's web ingress: LAN via *.k8s.home and the
 # public name via the Cloudflare tunnel. TLS for the public host stops at
 # Cloudflare (proxied CNAME, Universal SSL). The tunnel wildcard
-# *.victornazzaro.com already forwards to ingress-nginx, so this Host
-# rule is what selects the Service. No Cloudflare Access app: the table
-# is anonymous static content, the same posture as runko prod.
+# *.mahjongbirdy.com forwards to ingress-nginx, so this Host rule is what
+# selects the Service. No Cloudflare Access app: the table is anonymous
+# static content, the same posture as runko prod.
 #
 # Both hosts serve the dev server so a pushed build shows up without the
 # image pipeline. Uploads are a gzip tarball of about 20MiB, so the body
@@ -33,7 +33,7 @@ spec:
                 name: hk-mahjong-dev
                 port:
                   number: 80
-    - host: mahjong.victornazzaro.com
+    - host: dev.mahjongbirdy.com
       http:
         paths:
           - path: /

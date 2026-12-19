@@ -1,6 +1,6 @@
 # Production static table. TLS for mahjongbirdy.com stops at Cloudflare
 # Tunnel. The release image is Service hk-mahjong. Dev stays on
-# Ingress/hk-mahjong at mahjong.victornazzaro.com and mahjong.k8s.home.
+# Ingress/hk-mahjong at dev.mahjongbirdy.com and mahjong.k8s.home.
 # No Cloudflare Access app: the table is anonymous static content.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
