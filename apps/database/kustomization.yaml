@@ -9,6 +9,7 @@ resources:
 generators:
   - secret-generator.yaml
   - hk-mahjong-db-creds-generator.yaml
+  - hk-mahjong-prod-db-creds-generator.yaml
 
 patches:
   - path: platform-postgres-hk-mahjong-role.patch.yaml

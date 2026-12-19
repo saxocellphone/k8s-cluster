@@ -4,12 +4,16 @@ resources:
   - namespace.yaml
   - web.yaml
   - ingress.yaml
+  - ingress-prod.yaml
   - dev.yaml
+  - server.yaml
   - server-dev.yaml
 generators:
   - dev-token-secret-generator.yaml
   - hk-mahjong-db-creds-generator.yaml
+  - hk-mahjong-prod-db-creds-generator.yaml
   - hk-mahjong-server-secrets-generator.yaml
+  - hk-mahjong-prod-server-secrets-generator.yaml
 configMapGenerator:
   - name: hk-mahjong-dev
     files:
@@ -24,3 +28,6 @@ images:
   # must stay exactly ghcr.io/saxocellphone/hk-mahjong.
   - name: ghcr.io/saxocellphone/hk-mahjong
     digest: sha256:fe70dcf2a21668964a72e9a0bd6da8c9f742d7524600b759850ca5ff14c3cbf7
+  # release-images.yml requires exactly one entry with this name, then sets digest.
+  - name: ghcr.io/saxocellphone/hk-mahjong-server
+    newTag: latest

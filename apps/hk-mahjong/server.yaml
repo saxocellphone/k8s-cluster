@@ -1,0 +1,235 @@
+# Production game server. One replica, Recreate, no PVC.
+# Image digest is pinned by nazzaro/hk-mahjong .github/workflows/release-images.yml
+# on ghcr.io/saxocellphone/hk-mahjong-server. The image is built without -tags devmode.
+# Database hk_mahjong is owned by role hk_mahjong_prod and is separate from
+# hk_mahjong_dev. Migrations run in the init container against platform-postgres-rw.
+# carbon-node is NotReady, so the pod stays off that hostname.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hk-mahjong-server
+  namespace: hk-mahjong
+  labels:
+    app: hk-mahjong-server
+    app.kubernetes.io/name: hk-mahjong-server
+    app.kubernetes.io/part-of: hk-mahjong
+spec:
+  replicas: 1
+  # Single-replica sticky in-memory rooms: Recreate prevents two pods from
+  # running concurrently and splitting room ownership or racing on drain checkpoints.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: hk-mahjong-server
+  template:
+    metadata:
+      labels:
+        app: hk-mahjong-server
+        app.kubernetes.io/name: hk-mahjong-server
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      imagePullSecrets:
+        - name: ghcr-saxocellphone
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: NotIn
+                    values:
+                      - carbon-node
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: migrate-and-seed
+          image: ghcr.io/saxocellphone/hk-mahjong-server:latest # digest pinned by CI
+          args: ["migrate", "--seed-bots=true"]
+          env:
+            - name: PGHOST
+              value: "platform-postgres-rw.database.svc.cluster.local"
+            - name: PGPORT
+              value: "5432"
+            - name: PGDATABASE
+              value: "hk_mahjong"
+            - name: PGSSLMODE
+              value: "require"
+            - name: PGUSER
+              valueFrom:
+                secretKeyRef:
+                  name: hk-mahjong-prod-db-creds
+                  key: username
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: hk-mahjong-prod-db-creds
+                  key: password
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - ALL
+      containers:
+        - name: server
+          image: ghcr.io/saxocellphone/hk-mahjong-server:latest # digest pinned by CI
+          args: ["serve", "--listen=:8080", "--metrics=:9090"]
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: metrics
+              containerPort: 9090
+          env:
+            - name: HKMJ_PUBLIC_URL
+              value: "https://mahjongbirdy.com"
+            - name: HKMJ_DRAIN_TIMEOUT
+              value: "30s"
+            # Flannel pod CIDRs are 10.244.{2,3,9,12,14}.0/24. The ingress-nginx
+            # controller pods move between nodes, so trust the cluster pod CIDR.
+            - name: HKMJ_TRUSTED_PROXIES
+              value: "10.244.0.0/16"
+            - name: PGHOST
+              value: "platform-postgres-rw.database.svc.cluster.local"
+            - name: PGPORT
+              value: "5432"
+            - name: PGDATABASE
+              value: "hk_mahjong"
+            - name: PGSSLMODE
+              value: "require"
+            - name: PGUSER
+              valueFrom:
+                secretKeyRef:
+                  name: hk-mahjong-prod-db-creds
+                  key: username
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: hk-mahjong-prod-db-creds
+                  key: password
+            - name: HKMJ_RESUME_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: hk-mahjong-prod-server-secrets
+                  key: resume-secret
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - ALL
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hk-mahjong-server
+  namespace: hk-mahjong
+  labels:
+    app: hk-mahjong-server
+    app.kubernetes.io/name: hk-mahjong-server
+    app.kubernetes.io/part-of: hk-mahjong
+spec:
+  type: ClusterIP
+  selector:
+    app: hk-mahjong-server
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+    - name: metrics
+      port: 9090
+      targetPort: metrics
+      protocol: TCP
+---
+# ConnectRPC ingress for the production server. TLS for mahjongbirdy.com
+# stops at Cloudflare Tunnel. Each Connect service is its own Prefix path
+# because /hkmj.v1. does not match /hkmj.v1.AuthService/CreateGuest.
+# Dev API traffic stays on Ingress/hk-mahjong-api.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: hk-mahjong-api-prod
+  namespace: hk-mahjong
+  labels:
+    app.kubernetes.io/part-of: hk-mahjong
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-http-version: "1.1"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: mahjongbirdy.com
+      http:
+        paths:
+          - path: /hkmj.v1.AuthService
+            pathType: Prefix
+            backend:
+              service:
+                name: hk-mahjong-server
+                port:
+                  number: 80
+          - path: /hkmj.v1.LobbyService
+            pathType: Prefix
+            backend:
+              service:
+                name: hk-mahjong-server
+                port:
+                  number: 80
+          - path: /hkmj.v1.TableService
+            pathType: Prefix
+            backend:
+              service:
+                name: hk-mahjong-server
+                port:
+                  number: 80
+---
+# Scraped by kube-prometheus-stack in namespace monitoring.
+# The release label must match Prometheus's ServiceMonitor selector.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: hk-mahjong-server
+  namespace: hk-mahjong
+  labels:
+    app.kubernetes.io/part-of: hk-mahjong
+    release: kube-prometheus-stack
+spec:
+  jobLabel: app.kubernetes.io/name
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: hk-mahjong-server
+  endpoints:
+    - port: metrics
+      interval: 15s
+      path: /metrics

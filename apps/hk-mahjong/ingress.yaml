@@ -7,8 +7,8 @@
 #
 # Both hosts serve the dev server so a pushed build shows up without the
 # image pipeline. Uploads are a gzip tarball of about 20MiB, so the body
-# limit is raised for this Ingress only. Point the backends back at
-# hk-mahjong to serve the pinned release image again.
+# limit is raised for this Ingress only. Production is Ingress/hk-mahjong-prod
+# on mahjongbirdy.com and serves the pinned release image.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

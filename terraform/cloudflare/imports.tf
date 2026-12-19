@@ -73,3 +73,9 @@ import {
   to = cloudflare_zero_trust_access_service_token.nzb360
   id = "accounts/e34e1aabbaa8c7a5ca6a7a229dea2ae7/ac88c1ef-f5e0-4f10-80a4-41ad08ddbff7"
 }
+
+# ---- mahjongbirdy.com zone (already created; pending NS cutover) ------------
+import {
+  to = cloudflare_zone.mahjongbirdy
+  id = "5a1e55b8ca56570b7c20b793657455d2"
+}
