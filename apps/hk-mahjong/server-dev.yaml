@@ -50,7 +50,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: migrate-and-seed
-          image: ghcr.io/saxocellphone/hk-mahjong-server-dev@sha256:d788883bd610c76a7a8f0ac587a2c6a6569323a2a336c3c5cf6f3650fcd9d4ae
+          image: ghcr.io/saxocellphone/hk-mahjong-server-dev@sha256:b56ac9b01681853d6676340d8fb6013d83b7ad4d74b7823796dbeb609e34080e
           args: ["migrate", "--seed-bots=true"]
           env:
             - name: PGHOST
@@ -85,7 +85,7 @@ spec:
                 - ALL
       containers:
         - name: server
-          image: ghcr.io/saxocellphone/hk-mahjong-server-dev@sha256:d788883bd610c76a7a8f0ac587a2c6a6569323a2a336c3c5cf6f3650fcd9d4ae
+          image: ghcr.io/saxocellphone/hk-mahjong-server-dev@sha256:b56ac9b01681853d6676340d8fb6013d83b7ad4d74b7823796dbeb609e34080e
           args: ["serve", "--listen=:8080", "--metrics=:9090"]
           ports:
             - name: http
@@ -95,6 +95,8 @@ spec:
           env:
             - name: HKMJ_PUBLIC_URL
               value: "https://dev.mahjongbirdy.com"
+            - name: HKMJ_GOOGLE_CLIENT_IDS
+              value: "643218755673-qcgah9916dnkdn0q0k98j0l2pc4dlaai.apps.googleusercontent.com,643218755673-q2sfnt4negba2hut0o8ubeskb086e56e.apps.googleusercontent.com,643218755673-8174fu1gea7mgn0b0r1j9nrs10r9ro17.apps.googleusercontent.com"
             - name: HKMJ_DRAIN_TIMEOUT
               value: "30s"
             # Flannel pod CIDRs are 10.244.{2,3,9,12,14}.0/24. The ingress-nginx
