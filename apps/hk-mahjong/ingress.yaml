@@ -5,10 +5,8 @@
 # selects the Service. No Cloudflare Access app: the table is anonymous
 # static content, the same posture as runko prod.
 #
-# Both hosts serve the dev server so a pushed build shows up without the
-# image pipeline. Uploads are a gzip tarball of about 20MiB, so the body
-# limit is raised for this Ingress only. Production is Ingress/hk-mahjong-prod
-# on mahjongbirdy.com and serves the pinned release image.
+# Both hosts serve the dev web table. Production is Ingress/hk-mahjong-prod on
+# mahjongbirdy.com.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -16,10 +14,6 @@ metadata:
   namespace: hk-mahjong
   labels:
     app.kubernetes.io/part-of: hk-mahjong
-  annotations:
-    nginx.ingress.kubernetes.io/proxy-body-size: "64m"
-    nginx.ingress.kubernetes.io/proxy-read-timeout: "120"
-    nginx.ingress.kubernetes.io/proxy-send-timeout: "120"
 spec:
   ingressClassName: nginx
   rules:

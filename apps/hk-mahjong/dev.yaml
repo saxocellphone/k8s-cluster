@@ -1,23 +1,6 @@
-# Dev server for dev.mahjongbirdy.com. It serves the last bundle
-# pushed by the Mac or a Cursor cloud agent, and open pages reload when
-# that bundle changes. The release Deployment stays in place so the
-# Ingress can point back at the pinned image.
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: hk-mahjong-dev
-  namespace: hk-mahjong
-  labels:
-    app: hk-mahjong-dev
-    app.kubernetes.io/part-of: hk-mahjong
-spec:
-  accessModes:
-    - ReadWriteOnce
-  storageClassName: nfs-client
-  resources:
-    requests:
-      storage: 1Gi
----
+# Dev web table for dev.mahjongbirdy.com and mahjong.k8s.home. hk-mahjong CI
+# builds it from main with the dev cheats compiled in (make web-dev) and pins
+# the digest in kustomization.yaml.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -28,8 +11,6 @@ metadata:
     app.kubernetes.io/part-of: hk-mahjong
 spec:
   replicas: 1
-  strategy:
-    type: Recreate
   selector:
     matchLabels:
       app: hk-mahjong-dev
@@ -39,71 +20,46 @@ spec:
         app: hk-mahjong-dev
     spec:
       automountServiceAccountToken: false
+      # Private saxocellphone GHCR images use this pull secret. Runko's
+      # maas-dev copy is gone with that deploy; hipfire still uses the
+      # same secret name for ghcr.io/saxocellphone/*.
+      imagePullSecrets:
+        - name: ghcr-saxocellphone
       securityContext:
         seccompProfile:
           type: RuntimeDefault
-        fsGroup: 65534
       containers:
-        - name: dev
-          image: python:3.12-alpine
-          imagePullPolicy: IfNotPresent
-          command: ["python3", "/app/server.py"]
+        - name: web
+          image: ghcr.io/saxocellphone/hk-mahjong-dev:dev
+          imagePullPolicy: Always
           ports:
             - name: http
               containerPort: 8080
-          env:
-            - name: DEV_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: hk-mahjong-dev-token
-                  key: token
-            - name: DEV_ROOT
-              value: /data
-            - name: PYTHONDONTWRITEBYTECODE
-              value: "1"
           readinessProbe:
             httpGet:
-              path: /healthz
+              path: /
               port: http
-            initialDelaySeconds: 2
-            periodSeconds: 5
+            initialDelaySeconds: 3
+            periodSeconds: 10
           livenessProbe:
             httpGet:
-              path: /healthz
+              path: /
               port: http
-            initialDelaySeconds: 5
-            periodSeconds: 20
+            initialDelaySeconds: 10
+            periodSeconds: 30
           resources:
             requests:
               cpu: 25m
               memory: 64Mi
             limits:
-              memory: 256Mi
+              memory: 128Mi
           securityContext:
             allowPrivilegeEscalation: false
             runAsNonRoot: true
-            runAsUser: 65534
-            readOnlyRootFilesystem: true
+            runAsUser: 101
             capabilities:
               drop:
                 - ALL
-          volumeMounts:
-            - name: data
-              mountPath: /data
-            - name: server
-              mountPath: /app/server.py
-              subPath: server.py
-            - name: tmp
-              mountPath: /tmp
-      volumes:
-        - name: data
-          persistentVolumeClaim:
-            claimName: hk-mahjong-dev
-        - name: server
-          configMap:
-            name: hk-mahjong-dev
-        - name: tmp
-          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service

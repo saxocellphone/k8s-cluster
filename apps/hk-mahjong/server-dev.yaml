@@ -1,8 +1,6 @@
 # Dev game server. Not the production release.
-# Image ghcr.io/saxocellphone/hk-mahjong-server-dev is outside the release-images
-# pin, which only rewrites ghcr.io/saxocellphone/hk-mahjong-server.
-# Build it from the same Dockerfile.server (CGO_ENABLED=0, no -tags devmode):
-#   docker build -f Dockerfile.server -t ghcr.io/saxocellphone/hk-mahjong-server-dev:latest .
+# Image ghcr.io/saxocellphone/hk-mahjong-server-dev is pinned in
+# kustomization.yaml by hk-mahjong CI on every commit to main.
 # Database hk_mahjong_dev is separate from hk_mahjong. No PVC. No pooler.
 # Ingress hk-mahjong-api on dev.mahjongbirdy.com sends each Connect
 # service prefix to this Service. A single Prefix path /hkmj.v1. does not
@@ -50,7 +48,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: migrate-and-seed
-          image: ghcr.io/saxocellphone/hk-mahjong-server-dev@sha256:b56ac9b01681853d6676340d8fb6013d83b7ad4d74b7823796dbeb609e34080e
+          image: ghcr.io/saxocellphone/hk-mahjong-server-dev:dev
           args: ["migrate", "--seed-bots=true"]
           env:
             - name: PGHOST
@@ -85,7 +83,7 @@ spec:
                 - ALL
       containers:
         - name: server
-          image: ghcr.io/saxocellphone/hk-mahjong-server-dev@sha256:b56ac9b01681853d6676340d8fb6013d83b7ad4d74b7823796dbeb609e34080e
+          image: ghcr.io/saxocellphone/hk-mahjong-server-dev:dev
           args: ["serve", "--listen=:8080", "--metrics=:9090"]
           ports:
             - name: http
