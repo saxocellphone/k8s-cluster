@@ -28,8 +28,6 @@ spec:
     spec:
       serviceAccountName: terraform-runner
       automountServiceAccountToken: false
-      nodeSelector:
-        kubernetes.io/hostname: carbon-node
       terminationGracePeriodSeconds: 30
       securityContext:
         fsGroup: 1001
