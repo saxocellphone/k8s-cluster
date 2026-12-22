@@ -24,7 +24,7 @@ spec:
     spec:
       containers:
         - name: memos
-          image: neosmemo/memos:0.31.0
+          image: neosmemo/memos:26.11.3
           imagePullPolicy: Always
           args:
             - --port
