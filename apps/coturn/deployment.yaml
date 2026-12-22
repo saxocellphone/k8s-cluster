@@ -40,6 +40,13 @@ spec:
       #     guarantees that IP (192.168.8.140) stays correct.
       nodeSelector:
         kubernetes.io/hostname: carbon-node
+      # carbon-node will be tainted role=dev:NoSchedule. Keep coturn on this
+      # node (router forwards UDP 3478 and 50000-50100 to 192.168.8.140).
+      tolerations:
+        - key: role
+          operator: Equal
+          value: dev
+          effect: NoSchedule
       # hostNetwork lets coturn bind real ports on the node and, more
       # importantly, lets it allocate from the relay port range
       # (50000-50100/UDP) without each port needing its own kube-proxy

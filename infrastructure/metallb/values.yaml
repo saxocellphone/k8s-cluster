@@ -29,6 +29,8 @@ speaker:
   # already tolerates control-plane; without this, desired=4 while a leftover
   # speaker on the GPU node counts as misscheduled and trips
   # KubeDaemonSetMisScheduled / KubeDaemonSetRolloutStuck.
+  # carbon-node will be tainted role=dev:NoSchedule; speaker must keep running
+  # there so MetalLB can still advertise from that node.
   tolerations:
     - key: node-role.kubernetes.io/master
       effect: NoSchedule
@@ -39,6 +41,10 @@ speaker:
     - key: accelerator
       operator: Equal
       value: amd-strix-halo
+      effect: NoSchedule
+    - key: role
+      operator: Equal
+      value: dev
       effect: NoSchedule
 
   livenessProbe:
