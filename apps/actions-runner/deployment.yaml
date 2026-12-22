@@ -92,8 +92,12 @@ spec:
           env:
             - name: RUNNER_REPO_URL
               value: https://github.com/saxocellphone/k8s-cluster-ops
+            # Unique per pod: taking over a previous pod's registration left the
+            # runner online but never receiving jobs. GitHub prunes old entries.
             - name: RUNNER_NAME
-              value: homelab-infra-runner
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
             - name: RUNNER_LABELS
               value: homelab-infra
             - name: RUNNER_TOKEN
