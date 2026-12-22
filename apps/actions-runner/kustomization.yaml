@@ -10,3 +10,5 @@ configMapGenerator:
     namespace: actions-runner
     files:
       - registration-token.js
+generators:
+  - secret-generator.yaml
