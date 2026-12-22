@@ -6,7 +6,7 @@ metadata:
   labels:
     app: homelab-infra-runner
   annotations:
-    checkov.io/skip1: CKV_K8S_35=The runner registration token is required by config.sh/run.sh as an environment variable and is masked by GitHub Actions.
+    checkov.io/skip1: CKV_K8S_35=The runner registration token is required by config.sh as an environment variable.
     checkov.io/skip2: CKV_K8S_8=Long-running GitHub runner does not expose a useful HTTP health endpoint.
     checkov.io/skip3: CKV_K8S_9=Long-running GitHub runner does not expose a useful HTTP readiness endpoint.
     checkov.io/skip4: CKV_K8S_22=Runner needs writable work and home filesystems.
@@ -26,7 +26,7 @@ spec:
       annotations:
         reloader.stakater.com/auto: "true"
     spec:
-      serviceAccountName: default
+      serviceAccountName: terraform-runner
       automountServiceAccountToken: false
       nodeSelector:
         kubernetes.io/hostname: carbon-node
@@ -41,10 +41,31 @@ spec:
           emptyDir: {}
         - name: runner-work
           emptyDir: {}
+        # Projected ServiceAccount token: the kubelet rotates it, so CI holds no
+        # static credential. Mounted as a directory (no subPath) so updates land.
         - name: kubeconfig
-          secret:
-            secretName: terraform-runner-kubeconfig
+          projected:
             defaultMode: 0440
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3600
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+              - configMap:
+                  name: runner-kubeconfig
+        - name: registration-script
+          configMap:
+            name: runner-registration
+        # Created by scripts/setup-runner-github-app.sh
+        - name: github-app
+          secret:
+            secretName: actions-runner-github-app
+            defaultMode: 0440
+            optional: true
       initContainers:
         - name: configure-runner
           image: ghcr.io/actions/actions-runner:2.330.0
@@ -55,6 +76,11 @@ spec:
             - |
               cp -r /home/runner/. /runner-home/
               cd /runner-home
+              # Registration tokens live 1h, so mint one at every start. The
+              # static RUNNER_TOKEN is only a fallback until the App exists.
+              if [ -f /github-app/private-key.pem ]; then
+                RUNNER_TOKEN=$(/home/runner/externals/node20/bin/node /scripts/registration-token.js)
+              fi
               ./config.sh \
                 --unattended \
                 --replace \
@@ -67,9 +93,7 @@ spec:
             - name: RUNNER_REPO_URL
               value: https://github.com/saxocellphone/k8s-cluster-ops
             - name: RUNNER_NAME
-              valueFrom:
-                fieldRef:
-                  fieldPath: metadata.name
+              value: homelab-infra-runner
             - name: RUNNER_LABELS
               value: homelab-infra
             - name: RUNNER_TOKEN
@@ -77,6 +101,7 @@ spec:
                 secretKeyRef:
                   name: actions-runner-token
                   key: token
+                  optional: true
           resources:
             requests:
               cpu: 100m
@@ -88,6 +113,12 @@ spec:
               mountPath: /runner-home
             - name: runner-work
               mountPath: /runner-work
+            - name: registration-script
+              mountPath: /scripts
+              readOnly: true
+            - name: github-app
+              mountPath: /github-app
+              readOnly: true
           securityContext:
             allowPrivilegeEscalation: false
             runAsNonRoot: true
@@ -111,8 +142,7 @@ spec:
               curl -fsSL -o /home/runner/.local/bin/kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
               chmod +x /home/runner/.local/bin/kubectl
               cd /runner-home
-              trap './config.sh remove --unattended --token "${RUNNER_TOKEN}" || true' EXIT
-              ./run.sh
+              exec ./run.sh
           env:
             - name: TERRAFORM_VERSION
               value: 1.14.2
@@ -120,11 +150,6 @@ spec:
               value: v1.34.2
             - name: KUBE_CONFIG_PATH
               value: /opt/k8s-cluster-secrets/kubeconfig
-            - name: RUNNER_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: actions-runner-token
-                  key: token
           resources:
             requests:
               cpu: 500m
@@ -137,8 +162,7 @@ spec:
             - name: runner-work
               mountPath: /runner-work
             - name: kubeconfig
-              mountPath: /opt/k8s-cluster-secrets/kubeconfig
-              subPath: kubeconfig
+              mountPath: /opt/k8s-cluster-secrets
               readOnly: true
           securityContext:
             allowPrivilegeEscalation: false

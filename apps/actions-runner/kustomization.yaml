@@ -4,3 +4,9 @@ resources:
   - namespace.yaml
   - networkpolicy.yaml
   - deployment.yaml
+  - ci-access.yaml
+configMapGenerator:
+  - name: runner-registration
+    namespace: actions-runner
+    files:
+      - registration-token.js
