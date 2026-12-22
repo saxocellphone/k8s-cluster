@@ -19,11 +19,11 @@ data:
       - name: homelab
         cluster:
           server: https://kubernetes.default.svc
-          certificate-authority: ca.crt
+          certificate-authority: /opt/k8s-cluster-secrets/ca.crt
     users:
       - name: terraform-runner
         user:
-          tokenFile: token
+          tokenFile: /opt/k8s-cluster-secrets/token
     contexts:
       - name: homelab
         context:
