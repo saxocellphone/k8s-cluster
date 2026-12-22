@@ -35,12 +35,12 @@ spec:
         - name: github-app-mcp
           image: python:3.12-slim
           # Deps installed into a writable emptyDir at start (rootfs stays
-          # read-only). mcp is pinned to 1.x: 2.0 removed mcp.server.fastmcp.
+          # read-only). Pinned: mcp 2.0 dropped fastmcp; pydantic 2.12+ breaks 1.12.4.
           command: ["sh", "-c"]
           args:
             - |
               pip install --no-cache-dir --target=/deps \
-                'mcp==1.12.4' pyjwt cryptography \
+                'mcp==1.12.4' 'pydantic==2.11.10' 'pyjwt==2.15.1' 'cryptography==51.0.1' \
                 && PYTHONPATH=/deps exec python /app/server.py
           env:
             - name: GITHUB_APP_ID
