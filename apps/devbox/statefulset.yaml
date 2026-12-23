@@ -90,6 +90,9 @@ spec:
             limits:
               cpu: "24"
               memory: 24Gi
+              # /dev/kvm from the kvm-device-plugin (apps/kvm-device-plugin),
+              # for a hardware-accelerated Android emulator.
+              devic.es/kvm: "1"
           readinessProbe:
             tcpSocket:
               port: 2222

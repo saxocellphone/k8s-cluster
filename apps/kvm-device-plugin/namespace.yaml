@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kvm-device-plugin
+  labels:
+    # The DaemonSet mounts the host /dev and kubelet device-plugin socket via
+    # hostPath, which the cluster default PodSecurity `baseline` forbids, so
+    # this namespace opts in to `privileged` (same as amd-gpu-device-plugin).
+    pod-security.kubernetes.io/enforce: privileged

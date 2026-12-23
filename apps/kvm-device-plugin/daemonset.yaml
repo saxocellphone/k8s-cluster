@@ -1,0 +1,82 @@
+# squat/generic-device-plugin. Advertises the node's /dev/kvm to the kubelet
+# as the extended resource `devic.es/kvm`. Pods that request
+# `resources.limits."devic.es/kvm": 1` get /dev/kvm injected by the kubelet,
+# with the device cgroup rule that allows opening it, without the workload
+# itself being privileged or mounting hostPaths.
+#
+# KVM is shareable, so the device is advertised with count 10 to allow
+# several allocations.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: kvm-device-plugin
+  namespace: kvm-device-plugin
+  labels:
+    app.kubernetes.io/name: kvm-device-plugin
+  annotations:
+    checkov.io/skip1: CKV_K8S_22=Device plugin requires writable kubelet plugin socket mount.
+    checkov.io/skip2: CKV_K8S_23=Device plugin runs as root per upstream pattern.
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kvm-device-plugin
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kvm-device-plugin
+    spec:
+      # Only the Strix Halo devbox node needs KVM for now.
+      nodeSelector:
+        accelerator: amd-strix-halo
+      priorityClassName: system-node-critical
+      tolerations:
+        - key: accelerator
+          operator: Equal
+          value: amd-strix-halo
+          effect: NoSchedule
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: kvm-device-plugin
+          image: squat/generic-device-plugin:0.3.0@sha256:6c3365006b4319e95ee76fd3bf0fab3230262843d4b6643575533b407756c598
+          imagePullPolicy: IfNotPresent
+          args:
+            - --device
+            - |
+              name: kvm
+              groups:
+                - count: 10
+                  paths:
+                    - path: /dev/kvm
+          resources:
+            requests:
+              cpu: 10m
+              memory: 10Mi
+            limits:
+              cpu: 50m
+              memory: 32Mi
+          ports:
+            - containerPort: 8080
+              name: http
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: device-plugin
+              mountPath: /var/lib/kubelet/device-plugins
+            - name: dev
+              mountPath: /dev
+      volumes:
+        - name: device-plugin
+          hostPath:
+            path: /var/lib/kubelet/device-plugins
+        - name: dev
+          hostPath:
+            path: /dev
