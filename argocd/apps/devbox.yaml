@@ -20,6 +20,7 @@ spec:
       - CreateNamespace=true
     managedNamespaceMetadata:
       labels:
-        pod-security.kubernetes.io/enforce: restricted
+        # init-home-perms must run as root with CHOWN/FOWNER to fix PVC ownership.
+        pod-security.kubernetes.io/enforce: baseline
         pod-security.kubernetes.io/audit: restricted
         pod-security.kubernetes.io/warn: restricted
