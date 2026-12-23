@@ -1,0 +1,21 @@
+# Scraped by kube-prometheus-stack in namespace monitoring.
+# The release label must match Prometheus's ServiceMonitor selector.
+# jobLabel gives dev the job "hk-mahjong-server-dev", which the player-metrics
+# dashboard's Environment variable lists alongside prod "hk-mahjong-server".
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: hk-mahjong-server-dev
+  namespace: hk-mahjong
+  labels:
+    app.kubernetes.io/part-of: hk-mahjong
+    release: kube-prometheus-stack
+spec:
+  jobLabel: app.kubernetes.io/name
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: hk-mahjong-server-dev
+  endpoints:
+    - port: metrics
+      interval: 15s
+      path: /metrics

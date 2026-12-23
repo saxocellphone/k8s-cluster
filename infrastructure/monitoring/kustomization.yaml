@@ -8,6 +8,7 @@ kind: Kustomization
 resources:
   - ingress.yaml
   - longhorn-servicemonitor.yaml
+  - hk-mahjong-player-metrics-dashboard.yaml
   - alert-responder-rbac.yaml
   - alert-responder-config.yaml
   - alert-responder-deployment.yaml
