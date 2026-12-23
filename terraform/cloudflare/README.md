@@ -16,9 +16,9 @@ relies on: which hostnames route where, the DNS records, and who can log in.
 |---|---|
 | `cloudflare_zero_trust_tunnel_cloudflared_config` | `homelab` (all ingress rules) |
 | `cloudflare_zone` | `mahjongbirdy` (imported production zone; pending GoDaddy nameserver cutover) |
-| `cloudflare_dns_record` | `ai`, `audiobooks`, `c2c`, `chat`, `comfyui`, `grafana`, `k8s`, `mahjong`, `mahjongbirdy`, `mahjongbirdy_dev`, `mahjongbirdy_www`, `paste`, `qbit`, `radarr`, `rancher`, `runko`, `runko_dev`, `runkorepo`, `runkorepo_www`, `runkorepo_dev`, `sonarr`, `ssh` (orange-clouded CNAMEs → tunnel) |
-| `cloudflare_zero_trust_access_application` | `ai`, `grafana`, `homelab`, `k8s` (API server over TCP; use `cloudflared access tcp`), `runko_dev`, `ssh_bastion` |
-| `cloudflare_zero_trust_access_policy` | `owner_email` (first-class reusable; new apps should reference this, not the legacy embedded ones), `grokbot_service` (service-token auth on `grafana` and `k8s`) |
+| `cloudflare_dns_record` | `ai`, `audiobooks`, `c2c`, `chat`, `comfyui`, `grafana`, `k8s`, `mahjong`, `mahjongbirdy`, `mahjongbirdy_dev`, `mahjongbirdy_www`, `paste`, `qbit`, `radarr`, `rancher`, `runko`, `runko_dev`, `runkorepo`, `runkorepo_www`, `runkorepo_dev`, `sonarr`, `ssh`, `strix` (orange-clouded CNAMEs → tunnel) |
+| `cloudflare_zero_trust_access_application` | `ai`, `grafana`, `homelab`, `k8s` (API server over TCP; use `cloudflared access tcp`), `runko_dev`, `ssh_bastion`, `strix_devbox` |
+| `cloudflare_zero_trust_access_policy` | `owner_email` (first-class reusable; new apps should reference this, not the legacy embedded ones), `grokbot_service` (service-token auth on `grafana`, `k8s`, and `strix_devbox`) |
 | `cloudflare_zero_trust_access_service_token` | `nzb360`, `grokbot` (1-year; credentials via `terraform output -json grokbot_access_token`) |
 | `cloudflare_ruleset` | `runko_cache`, `runkorepo_cache`, `runkorepo_www_redirect`, `mahjongbirdy_www_redirect`, `mahjong_old_host_redirect` |
 | `cloudflare_tiered_cache` | `zone`, `runkorepo`, `mahjongbirdy` (Smart Tiered Cache, zone-wide) |

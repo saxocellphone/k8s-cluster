@@ -1,0 +1,96 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: devbox
+  namespace: devbox
+  labels:
+    app: devbox
+spec:
+  serviceName: devbox
+  replicas: 1
+  selector:
+    matchLabels:
+      app: devbox
+  template:
+    metadata:
+      labels:
+        app: devbox
+    spec:
+      automountServiceAccountToken: false
+      # Private saxocellphone GHCR images use this pull secret (same name as
+      # hipfire / hk-mahjong). Copy Secret/ghcr-saxocellphone into namespace
+      # devbox before the first sync, or the pod stays ImagePullBackOff.
+      imagePullSecrets:
+        - name: ghcr-saxocellphone
+      nodeSelector:
+        accelerator: amd-strix-halo
+      tolerations:
+        - key: accelerator
+          operator: Equal
+          value: amd-strix-halo
+          effect: NoSchedule
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: devbox
+          # Pin to a digest after the first build-devbox workflow
+          # publishes ghcr.io/saxocellphone/devbox, e.g.
+          # image: ghcr.io/saxocellphone/devbox@sha256:...
+          image: ghcr.io/saxocellphone/devbox:latest
+          imagePullPolicy: Always
+          ports:
+            - name: ssh
+              containerPort: 2222
+              protocol: TCP
+          # Limits can be bumped to 80–96Gi if the BIOS UMA VRAM carveout on
+          # talos-gpu-01 is lowered and more system RAM is available to the node.
+          resources:
+            requests:
+              cpu: "4"
+              memory: 8Gi
+            limits:
+              cpu: "24"
+              memory: 24Gi
+          readinessProbe:
+            tcpSocket:
+              port: 2222
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+          livenessProbe:
+            tcpSocket:
+              port: 2222
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: home
+              mountPath: /home/dev
+            - name: ssh-keys
+              mountPath: /etc/devbox-ssh
+              readOnly: true
+      volumes:
+        - name: home
+          persistentVolumeClaim:
+            claimName: devbox-home
+        - name: ssh-keys
+          configMap:
+            name: devbox-ssh-keys
+            defaultMode: 0444

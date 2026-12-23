@@ -30,7 +30,8 @@ k8s-cluster/
 │   ├── hk-mahjong/             #   Hong Kong mahjong (static wasm)
 │   ├── cloudflared/            #   Cloudflare Tunnel (external access)
 │   ├── terraform-state/        #   MinIO S3 backend for Terraform state
-│   └── amd-gpu-device-plugin/  #   AMD GPU scheduling
+│   ├── amd-gpu-device-plugin/  #   AMD GPU scheduling
+│   └── devbox/                 #   Strix Halo agent SSH devbox
 ├── argocd/                     # Argo CD Application definitions
 │   ├── app-of-apps.yaml        #   Root Application
 │   ├── apps/                   #   App Applications (torrenting, opencode, cluster-resources)
@@ -160,6 +161,7 @@ SOPS_AGE_KEY_FILE=./key.txt sops -e -i path/to/new-secret.yaml
 | cloudflared | Cloudflare Tunnel exposing select services externally behind CF Access |
 | terraform-state | MinIO (S3-compatible) backend for Terraform state |
 | amd-gpu-device-plugin | Advertises AMD GPUs to the scheduler for the inference workloads |
+| devbox | Strix Halo (`talos-gpu-01`) agent SSH devbox for Claude Code, Codex, and Go/Node builds |
 
 ### Infrastructure (`infrastructure/`, Helm)
 
