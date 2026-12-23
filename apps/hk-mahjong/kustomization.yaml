@@ -8,6 +8,7 @@ resources:
   - dev.yaml
   - server.yaml
   - server-dev.yaml
+  - servicemonitor-dev.yaml
 generators:
   - hk-mahjong-db-creds-generator.yaml
   - hk-mahjong-prod-db-creds-generator.yaml
