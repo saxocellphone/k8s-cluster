@@ -708,6 +708,10 @@ resource "cloudflare_zero_trust_access_application" "ssh_bastion" {
       precedence       = 1
       require          = null
     },
+    {
+      id         = cloudflare_zero_trust_access_policy.grokbot_service.id
+      precedence = 2
+    },
   ]
   read_service_tokens_from_header = null
   saas_app                        = null
