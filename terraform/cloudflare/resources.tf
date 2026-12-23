@@ -315,6 +315,12 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "homelab" {
         service        = "ssh://192.168.8.140:22"
       },
       {
+        hostname       = "strix.victornazzaro.com"
+        origin_request = null
+        path           = null
+        service        = "ssh://devbox.devbox.svc.cluster.local:22"
+      },
+      {
         hostname = "rancher.victornazzaro.com"
         origin_request = {
           access                   = null
@@ -714,6 +720,58 @@ resource "cloudflare_zero_trust_access_application" "ssh_bastion" {
   target_criteria                 = null
   type                            = "self_hosted"
   zone_id                         = null
+}
+
+# Strix Halo agent devbox (talos-gpu-01). SSH via the tunnel to the in-cluster
+# Service; Access matches live ssh_bastion (operator email + grokbot service
+# token) so bots can connect with cf-ssh-proxy without hopping through carbon-node.
+resource "cloudflare_dns_record" "strix" {
+  comment         = "Strix Halo agent devbox SSH; Access-guarded"
+  content         = "${local.tunnel_id}.cfargotunnel.com"
+  data            = null
+  name            = "strix.victornazzaro.com"
+  priority        = null
+  private_routing = null
+  proxied         = true
+  settings = {
+    flatten_cname = false
+    ipv4_only     = false
+    ipv6_only     = false
+  }
+  tags    = []
+  ttl     = 1
+  type    = "CNAME"
+  zone_id = local.zone_id
+}
+
+resource "cloudflare_zero_trust_access_application" "strix_devbox" {
+  account_id = local.account_id
+  name       = "Strix Devbox"
+  type       = "self_hosted"
+  domain     = "strix.victornazzaro.com"
+  destinations = [
+    {
+      type = "public"
+      uri  = "strix.victornazzaro.com"
+    },
+  ]
+  session_duration           = "24h"
+  app_launcher_visible       = true
+  auto_redirect_to_identity  = false
+  enable_binding_cookie      = false
+  http_only_cookie_attribute = true
+  options_preflight_bypass   = false
+  policies = [
+    {
+      id         = cloudflare_zero_trust_access_policy.owner_email.id
+      precedence = 1
+    },
+    {
+      # Same grokbot service-token policy attached live on ssh_bastion.
+      id         = cloudflare_zero_trust_access_policy.grokbot_service.id
+      precedence = 2
+    },
+  ]
 }
 
 # __generated__ by Terraform from "45bbfa2da6b4eac2713d440e0f4e5f8d/a4b883e61562c8c6d1c22de0e1ed1672"

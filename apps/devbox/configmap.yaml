@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: devbox-ssh-keys
+  namespace: devbox
+data:
+  authorized_keys: |
+    ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDjxHfuapt2UtTbXJLWWW879dyJmBmH1ZUdhTbegRSS0 grokbot-box-carbon
+    ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINB5xXue3AOE8IdQbeIsPXe2YbGJQIYJ7nLuAkuCoQnM saxocellphone-github-1
+    ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHI6aZu/fKPLT6DjfFuCVIQ6jITlWepV0Eo7CsK/FIdd saxocellphone-github-2
+    ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID87IJBMpprF282TIofK8m7QEKnuGXLPl1dhI8jdWTFi saxocellphone-github-3
+    ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKEzCdd7BztE4q1kdWXCaPnooKtOVGPHJfuSBfi/pu82 saxocellphone-github-4
