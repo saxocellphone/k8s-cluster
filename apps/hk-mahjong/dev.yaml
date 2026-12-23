@@ -25,6 +25,15 @@ spec:
       # same secret name for ghcr.io/saxocellphone/*.
       imagePullSecrets:
         - name: ghcr-saxocellphone
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: NotIn
+                    values:
+                      - carbon-node
       securityContext:
         seccompProfile:
           type: RuntimeDefault
