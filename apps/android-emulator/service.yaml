@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: android-emulator
+  namespace: android-emulator
+  labels:
+    app: android-emulator
+spec:
+  type: ClusterIP
+  selector:
+    app: android-emulator
+  ports:
+    # Remote adb server (adb -a -P 5037 server) running in the pod. Clients use
+    #   adb -H android-emulator.android-emulator.svc.cluster.local -P 5037 -s emulator-5554 ...
+    # The emulators' own adb ports (5555/5557) only listen on the pod loopback.
+    - name: adb-server
+      port: 5037
+      targetPort: 5037
+      protocol: TCP

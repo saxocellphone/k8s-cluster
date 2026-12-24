@@ -1,0 +1,70 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: android-emulator-entrypoint
+  namespace: android-emulator
+data:
+  entrypoint.sh: |
+    #!/usr/bin/env bash
+    # Runs the "tester" headless emulator (and optionally "tester33") plus an
+    # adb server that listens on all interfaces (port 5037) so the devbox can
+    # drive the emulators over the cluster network.
+    # Same flags as /home/dev/bin/tester-emulator.sh on the devbox:
+    #   -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -accel on
+    #   -memory 3072 -cores 4 -no-snapshot-save   (never -wipe-data)
+    set -uo pipefail
+    export HOME=/home/dev
+    export ANDROID_HOME=/home/dev/android-sdk ANDROID_SDK_ROOT=/home/dev/android-sdk
+    export ANDROID_AVD_HOME=/home/dev/.android/avd
+    export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+    ADB="$ANDROID_HOME/platform-tools/adb"
+    LOGDIR=/home/dev/logs
+    mkdir -p "$LOGDIR" "$HOME/.android"
+
+    # Optional extra AVDs, e.g. START_TESTER33=1
+    declare -A PORT=([tester]=5554 [tester33]=5556)
+    declare -A MEM=([tester]=3072 [tester33]=4096)
+    AVDS=(tester)
+    [ "${START_TESTER33:-0}" = 1 ] && AVDS+=(tester33)
+
+    pids=()
+    "$ADB" -a -P 5037 server nodaemon >"$LOGDIR/adb-server.log" 2>&1 &
+    adb_pid=$!
+
+    shutdown() {
+      echo "SIGTERM: shutting emulators down cleanly"
+      for a in "${AVDS[@]}"; do
+        "$ADB" -P 5037 -s "emulator-${PORT[$a]}" emu kill >/dev/null 2>&1 || true
+      done
+      for i in $(seq 1 50); do
+        alive=0; for p in "${pids[@]}"; do kill -0 "$p" 2>/dev/null && alive=1; done
+        [ "$alive" = 0 ] && break; sleep 1
+      done
+      kill "$adb_pid" 2>/dev/null
+      exit 0
+    }
+    trap shutdown TERM INT
+
+    if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
+      echo "FATAL: /dev/kvm not accessible" >&2; exit 1
+    fi
+    for a in "${AVDS[@]}"; do
+      "$ANDROID_HOME/emulator/emulator" -avd "$a" -port "${PORT[$a]}" -no-window -no-audio \
+        -no-boot-anim -gpu swiftshader_indirect -accel on -memory "${MEM[$a]}" -cores 4 \
+        -no-snapshot-save >>"$LOGDIR/$a-emulator.log" 2>&1 &
+      pids+=($!)
+      echo "started $a (pid $!) on port ${PORT[$a]}"
+    done
+
+    # Exit (so the kubelet restarts the container) if any emulator dies.
+    while true; do
+      for p in "${pids[@]}"; do
+        kill -0 "$p" 2>/dev/null || { echo "emulator pid $p exited"; exit 1; }
+      done
+      if ! kill -0 "$adb_pid" 2>/dev/null; then
+        echo "adb server exited; restarting"
+        "$ADB" -a -P 5037 server nodaemon >>"$LOGDIR/adb-server.log" 2>&1 &
+        adb_pid=$!
+      fi
+      sleep 5 & wait $!
+    done

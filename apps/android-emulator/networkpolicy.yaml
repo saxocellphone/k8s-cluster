@@ -1,0 +1,21 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: android-emulator-adb-from-devbox
+  namespace: android-emulator
+spec:
+  podSelector:
+    matchLabels:
+      app: android-emulator
+  policyTypes:
+    - Ingress
+  ingress:
+    # The adb server has no authentication, so only the devbox may reach it.
+    # (Enforced only if the cluster CNI supports NetworkPolicy.)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: devbox
+      ports:
+        - port: 5037
+          protocol: TCP

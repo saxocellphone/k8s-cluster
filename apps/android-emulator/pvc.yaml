@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: android-emulator-data
+  namespace: android-emulator
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn-single-replica
+  resources:
+    # Holds the SDK pieces (emulator, platform-tools, API 34 + API 32 Play
+    # system images, ~7 GiB) and both AVDs (~6.6 GiB), plus room for growth.
+    requests:
+      storage: 40Gi
