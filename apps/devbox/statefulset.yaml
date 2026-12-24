@@ -81,15 +81,16 @@ spec:
             - name: ssh
               containerPort: 2222
               protocol: TCP
-          # Limits can be bumped to 80–96Gi if the BIOS UMA VRAM carveout on
-          # talos-gpu-01 is lowered and more system RAM is available to the node.
+          # talos-gpu-01 exposes ~30.5 GiB allocatable, so 28Gi is the practical
+          # ceiling until the BIOS UMA VRAM carveout is lowered. Limits can then
+          # be bumped to 80–96Gi if more system RAM is available to the node.
           resources:
             requests:
               cpu: "4"
               memory: 8Gi
             limits:
               cpu: "24"
-              memory: 24Gi
+              memory: 28Gi
               # /dev/kvm from the kvm-device-plugin (apps/kvm-device-plugin),
               # for a hardware-accelerated Android emulator.
               devic.es/kvm: "1"
