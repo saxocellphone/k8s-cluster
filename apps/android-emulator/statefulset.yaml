@@ -1,0 +1,153 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: android-emulator
+  namespace: android-emulator
+  labels:
+    app: android-emulator
+spec:
+  serviceName: android-emulator
+  replicas: 1
+  selector:
+    matchLabels:
+      app: android-emulator
+  # Keep the PVC if the StatefulSet is ever deleted.
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
+  template:
+    metadata:
+      labels:
+        app: android-emulator
+    spec:
+      automountServiceAccountToken: false
+      # ghcr.io/saxocellphone/devbox is private; copy Secret/ghcr-saxocellphone
+      # from namespace devbox into android-emulator before the first sync.
+      imagePullSecrets:
+        - name: ghcr-saxocellphone
+      nodeSelector:
+        accelerator: amd-strix-halo
+      tolerations:
+        - key: accelerator
+          operator: Equal
+          value: amd-strix-halo
+          effect: NoSchedule
+      # Give the emulator time to flush userdata on SIGTERM (preStop + trap).
+      terminationGracePeriodSeconds: 90
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: init-data-perms
+          image: ghcr.io/saxocellphone/devbox@sha256:0591a8fb7daa978b49b18b1af549f1b9259879da40bba8b694fa09e4bc52b794
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - chown 1000:1000 /home/dev && mkdir -p /home/dev/.android/avd /home/dev/android-sdk /home/dev/logs
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+            runAsNonRoot: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+              add:
+                - CHOWN
+                - FOWNER
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: data
+              mountPath: /home/dev
+      containers:
+        - name: emulator
+          # Same image the devbox runs (Ubuntu 24.04, has the libs/tools the
+          # emulator already uses there). Pinned to the digest running now.
+          image: ghcr.io/saxocellphone/devbox@sha256:0591a8fb7daa978b49b18b1af549f1b9259879da40bba8b694fa09e4bc52b794
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/bash", "/opt/android-emulator/entrypoint.sh"]
+          env:
+            # tester33 stays stopped by default (no Google account, no apps).
+            - name: START_TESTER33
+              value: "0"
+          ports:
+            - name: adb-server
+              containerPort: 5037
+              protocol: TCP
+          # tester uses ~4.3 GiB RSS (guest 3072 MB); tester33 ~4.7 GiB.
+          resources:
+            requests:
+              cpu: "1"
+              memory: 5Gi
+            limits:
+              cpu: "8"
+              memory: 8Gi
+              devic.es/kvm: "1"
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - /bin/bash
+                  - -c
+                  - /home/dev/android-sdk/platform-tools/adb -P 5037 -s emulator-5554 emu kill || true; /home/dev/android-sdk/platform-tools/adb -P 5037 -s emulator-5556 emu kill || true; sleep 5
+          readinessProbe:
+            exec:
+              command:
+                - /bin/bash
+                - -c
+                - test "$(/home/dev/android-sdk/platform-tools/adb -P 5037 -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            tcpSocket:
+              port: 5037
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: data
+              mountPath: /home/dev
+            - name: entrypoint
+              mountPath: /opt/android-emulator
+            - name: shm
+              mountPath: /dev/shm
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: android-emulator-data
+        - name: entrypoint
+          configMap:
+            name: android-emulator-entrypoint
+            defaultMode: 0555
+        # SwiftShader / emulator shared memory; default 64Mi is too small.
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Gi
