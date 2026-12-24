@@ -7,7 +7,7 @@ metadata:
     app: android-emulator
 spec:
   serviceName: android-emulator
-  replicas: 1
+  replicas: 0
   selector:
     matchLabels:
       app: android-emulator
