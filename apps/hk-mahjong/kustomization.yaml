@@ -20,9 +20,9 @@ generators:
 images:
   # prod
   - name: ghcr.io/saxocellphone/hk-mahjong
-    digest: sha256:1c66d4fb70f104a0832cf6a40435f52293a392d414d88b5e215f595100a47039
+    digest: sha256:c1b89c529dc698ce4bbd217a991a60b5f9156328560874523d192db42a023cc5
   - name: ghcr.io/saxocellphone/hk-mahjong-server
-    digest: sha256:6ff1274f4c7d5b6116fdc327c6b569ad7feb6983e6ddc51bee7bc45c185da99e
+    digest: sha256:d7e7322d6ba290f3e087e5f4f1b739c3cb5a59b9f289ab7661eb91a6c4c69d17
   # dev
   - name: ghcr.io/saxocellphone/hk-mahjong-dev
     newTag: dev
