@@ -1,0 +1,29 @@
+# Official ARC controller chart (gha-runner-scale-set-controller).
+# https://github.com/actions/actions-runner-controller/tree/master/charts/gha-runner-scale-set-controller
+
+replicaCount: 1
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+
+flags:
+  logLevel: info
+  logFormat: text
+
+# Keep the controller off the bastion and the GPU/devbox node, matching
+# the runner scale set. carbon-node also has the systemd-resolved DNS
+# loop that already keeps CoreDNS off that host.
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: NotIn
+              values:
+                - carbon-node
+                - talos-gpu-01
