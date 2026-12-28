@@ -26,12 +26,14 @@ data:
 
     Victim order prefers test processes, then other non-agent work, and
     only then coding agents (claude, codex) and the tester emulator.
-    sshd stays up.
+    Classification uses the executable and interpreter script, not prompt
+    text. A preferred victim is chosen only when it holds a meaningful
+    share of RSS; otherwise the process that actually owns the memory is
+    killed. sshd stays up.
     """
     from __future__ import annotations
 
     import os
-    import re
     import signal
     import sys
     import time
@@ -59,36 +61,25 @@ data:
         "devbox-entrypoi",
     }
 
-    TEST_CMD_RE = re.compile(
-        r"("
-        r"TestHandOutlineShots|"
-        r"(^|/)([^/\s]+\.test)(\s|$)|"
-        r"(^|\s)go(\s+)test(\s|$)|"
-        r"/go-build|"
-        r"-test\.run(=|\s)|"
-        r"(^|\s)pytest(\s|$)|"
-        r"(^|\s)(jest|vitest|mocha)(\s|$)|"
-        r"playwright(\s+|/).*(test|shot)"
-        r")",
-        re.IGNORECASE,
-    )
-    AGENT_CMD_RE = re.compile(
-        r"("
-        r"(^|/)(claude|claude-code|codex)(\s|$)|"
-        r"@anthropic-ai/claude-code|"
-        r"@openai/codex"
-        r")",
-        re.IGNORECASE,
-    )
-    EMULATOR_CMD_RE = re.compile(
-        r"("
-        r"qemu-system|"
-        r"(^|/)emulator(64)?(-headless)?(\s|$)|"
-        r"android-sdk/emulator|"
-        r"(^|/)netsimd(\s|$)"
-        r")",
-        re.IGNORECASE,
-    )
+    INTERPRETERS = {
+        "node",
+        "nodejs",
+        "python",
+        "python3",
+        "python3.12",
+    }
+    AGENT_EXECUTABLES = {"claude", "claude-code", "codex"}
+    TEST_EXECUTABLES = {"pytest", "py.test", "jest", "vitest", "mocha", "playwright"}
+    EMULATOR_EXECUTABLES = {
+        "emulator",
+        "emulator64-headless",
+        "emulator-headless",
+        "netsimd",
+    }
+    # A preferred victim must hold enough RSS to matter. 256 MiB or 25% of
+    # the largest killable process, whichever is higher.
+    MIN_VICTIM_BYTES = 256 * 1024 * 1024
+    MEANINGFUL_FRACTION = 0.25
 
     # Lower rank is killed first.
     RANK_TEST = 0
@@ -205,6 +196,28 @@ data:
             return ""
 
 
+    def pid_argv(pid: int) -> list[str]:
+        try:
+            with open(f"/proc/{pid}/cmdline", "rb") as fh:
+                raw = fh.read()
+        except OSError:
+            return []
+        if not raw:
+            return []
+        return [
+            part.decode("utf-8", "replace")
+            for part in raw.split(b"\x00")
+            if part
+        ]
+
+
+    def pid_exe(pid: int) -> str:
+        try:
+            return os.readlink(f"/proc/{pid}/exe")
+        except OSError:
+            return ""
+
+
     def pid_rss_bytes(pid: int) -> int:
         try:
             with open(f"/proc/{pid}/statm", encoding="utf-8") as fh:
@@ -227,25 +240,89 @@ data:
         return False
 
 
-    def classify(comm: str, cmdline: str) -> int:
-        haystack = f"{comm} {cmdline}".strip()
-        if TEST_CMD_RE.search(haystack):
-            return RANK_TEST
-        if AGENT_CMD_RE.search(haystack) or comm in {"claude", "codex"}:
+    def exe_basename(path: str) -> str:
+        name = os.path.basename(path.rstrip("/"))
+        if name.endswith(" (deleted)"):
+            name = name[: -len(" (deleted)")]
+        return name
+
+
+    def interpreter_script(argv: list[str]) -> str:
+        # argv[0] is the interpreter. Later flags are not identity; the first
+        # non-option argument is the script or module, not the prompt text.
+        i = 1
+        while i < len(argv):
+            arg = argv[i]
+            if arg == "--":
+                return argv[i + 1] if i + 1 < len(argv) else ""
+            if arg in {"-m", "-c"}:
+                return argv[i + 1] if i + 1 < len(argv) else ""
+            if arg.startswith("-"):
+                i += 1
+                continue
+            return arg
+        return ""
+
+
+    def identity_names(exe: str, comm: str, argv: list[str]) -> list[str]:
+        names: list[str] = []
+        for value in (exe_basename(exe), comm, exe_basename(argv[0]) if argv else ""):
+            if value and value not in names:
+                names.append(value)
+        exe_name = exe_basename(exe) or (exe_basename(argv[0]) if argv else "") or comm
+        if exe_name in INTERPRETERS or comm in INTERPRETERS:
+            script = interpreter_script(argv)
+            if script:
+                names.append(script)
+                script_base = exe_basename(script)
+                if script_base and script_base not in names:
+                    names.append(script_base)
+        elif exe_name == "go" and len(argv) > 1:
+            names.append(argv[1])
+        return names
+
+
+    def classify(exe: str, comm: str, argv: list[str]) -> int:
+        names = identity_names(exe, comm, argv)
+        lowered = [name.lower() for name in names]
+        joined = " ".join(lowered)
+
+        if any(name in AGENT_EXECUTABLES or name.startswith("claude") for name in lowered):
             return RANK_AGENT
-        if EMULATOR_CMD_RE.search(haystack) or comm.startswith("qemu-system"):
+        if "@anthropic-ai/claude-code" in joined or "@openai/codex" in joined:
+            return RANK_AGENT
+
+        if any(name.startswith("qemu-system") for name in lowered):
             return RANK_EMULATOR
+        if any(name in EMULATOR_EXECUTABLES or name.startswith("emulator") for name in lowered):
+            return RANK_EMULATOR
+        if "android-sdk/emulator" in joined:
+            return RANK_EMULATOR
+
+        if any(name.endswith(".test") or name in TEST_EXECUTABLES for name in lowered):
+            return RANK_TEST
+        exe_name = exe_basename(exe) or (exe_basename(argv[0]) if argv else "") or comm
+        if exe_name == "go" and len(argv) > 1 and argv[1] == "test":
+            return RANK_TEST
         return RANK_OTHER
 
 
+    def meaningful_threshold(largest_rss: int) -> int:
+        return max(MIN_VICTIM_BYTES, int(largest_rss * MEANINGFUL_FRACTION))
+
+
     def pick_victim(
-        processes: list[tuple[int, str, str, int]],
+        processes: list[tuple[int, str, str, list[str], int]],
     ) -> tuple[int, str, int, int] | None:
-        best: tuple[int, str, int, int] | None = None
-        for pid, comm, cmdline, rss in processes:
-            if rss <= 0:
-                continue
-            rank = classify(comm, cmdline)
+        killable = [proc for proc in processes if proc[4] > 0]
+        if not killable:
+            return None
+        largest = max(proc[4] for proc in killable)
+        threshold = meaningful_threshold(largest)
+        pool = [proc for proc in killable if proc[4] >= threshold] or killable
+        best: tuple[int, int, str, int] | None = None
+        for pid, comm, exe, argv, rss in pool:
+            rank = classify(exe, comm, argv)
             candidate = (rank, pid, comm or "unknown", rss)
             if best is None or candidate[0] < best[0] or (
                 candidate[0] == best[0] and candidate[3] > best[3]
@@ -258,7 +335,7 @@ data:
 
 
     def largest_victim(self_pid: int) -> tuple[int, str, int, int] | None:
-        processes: list[tuple[int, str, str, int]] = []
+        processes: list[tuple[int, str, str, list[str], int]] = []
         try:
             pids = [int(name) for name in os.listdir("/proc") if name.isdigit()]
         except OSError:
@@ -267,7 +344,9 @@ data:
             comm = pid_comm(pid)
             if is_protected(pid, comm, self_pid):
                 continue
-            processes.append((pid, comm, pid_cmdline(pid), pid_rss_bytes(pid)))
+            processes.append(
+                (pid, comm, pid_exe(pid), pid_argv(pid), pid_rss_bytes(pid))
+            )
         return pick_victim(processes)
 
 
