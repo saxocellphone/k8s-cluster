@@ -6,20 +6,32 @@ metadata:
 data:
   start.sh: |
     #!/usr/bin/env bash
-    # Start the memory watchdog, then hand off to the image SSH entrypoint.
+    # Start the memory watchdog, then run the image ENTRYPOINT.
+    # Kubernetes command: replaces ENTRYPOINT and, when args is unset, also
+    # drops the image CMD. This image has ENTRYPOINT
+    # /usr/local/bin/devbox-entrypoint.sh and no CMD, so "$@" is empty today
+    # and still forwards any args a later image or pod spec supplies.
     set -euo pipefail
     /usr/bin/python3 /opt/devbox-guard/memory-watchdog.py &
-    exec /usr/local/bin/devbox-entrypoint.sh
+    exec /usr/local/bin/devbox-entrypoint.sh "$@"
   memory-watchdog.py: |
     #!/usr/bin/env python3
-    """Kill a runaway process before the node runs out of memory.
+    """Kill a runaway test before the node runs out of memory.
 
-    The cgroup hard limit is the backstop. This watchdog acts earlier so a
-    single test, compiler, or emulator is SIGKILLed while sshd stays up.
+    Pressure is measured with the Kubernetes working set
+    (memory.current - inactive_file), not memory.current. The live idle
+    box had memory.current ~3.78 GiB, of which ~3.68 GiB was file cache
+    and ~2.53 GiB was inactive_file. Counting cache would kill processes
+    that are not actually using that RAM.
+
+    Victim order prefers test processes, then other non-agent work, and
+    only then coding agents (claude, codex) and the tester emulator.
+    sshd stays up.
     """
     from __future__ import annotations
 
     import os
+    import re
     import signal
     import sys
     import time
@@ -31,7 +43,7 @@ data:
     # host is about to stall even when this container is under the soft cap.
     NODE_MEMAVAIL_MIN_KB = 2 * 1024 * 1024
     # Do not punish an idle SSH session because some other pod ate the node.
-    NODE_PRESSURE_MIN_CGROUP_BYTES = 8 * 1024 * 1024 * 1024
+    NODE_PRESSURE_MIN_WORKING_SET_BYTES = 8 * 1024 * 1024 * 1024
     POLL_SEC = 1.0
     COOLDOWN_SEC = 3.0
     try:
@@ -46,6 +58,43 @@ data:
         "start.sh",
         "devbox-entrypoi",
     }
+
+    TEST_CMD_RE = re.compile(
+        r"("
+        r"TestHandOutlineShots|"
+        r"(^|/)([^/\s]+\.test)(\s|$)|"
+        r"(^|\s)go(\s+)test(\s|$)|"
+        r"/go-build|"
+        r"-test\.run(=|\s)|"
+        r"(^|\s)pytest(\s|$)|"
+        r"(^|\s)(jest|vitest|mocha)(\s|$)|"
+        r"playwright(\s+|/).*(test|shot)"
+        r")",
+        re.IGNORECASE,
+    )
+    AGENT_CMD_RE = re.compile(
+        r"("
+        r"(^|/)(claude|claude-code|codex)(\s|$)|"
+        r"@anthropic-ai/claude-code|"
+        r"@openai/codex"
+        r")",
+        re.IGNORECASE,
+    )
+    EMULATOR_CMD_RE = re.compile(
+        r"("
+        r"qemu-system|"
+        r"(^|/)emulator(64)?(-headless)?(\s|$)|"
+        r"android-sdk/emulator|"
+        r"(^|/)netsimd(\s|$)"
+        r")",
+        re.IGNORECASE,
+    )
+
+    # Lower rank is killed first.
+    RANK_TEST = 0
+    RANK_OTHER = 1
+    RANK_AGENT = 2
+    RANK_EMULATOR = 3
 
 
     def log(msg: str) -> None:
@@ -67,7 +116,30 @@ data:
             return None
 
 
-    def cgroup_usage_bytes() -> int | None:
+    def read_memory_stat() -> dict[str, int]:
+        for path in (
+            "/sys/fs/cgroup/memory.stat",
+            "/sys/fs/cgroup/memory/memory.stat",
+        ):
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    stats: dict[str, int] = {}
+                    for line in fh:
+                        parts = line.split()
+                        if len(parts) != 2:
+                            continue
+                        try:
+                            stats[parts[0]] = int(parts[1])
+                        except ValueError:
+                            continue
+                    if stats:
+                        return stats
+            except OSError:
+                continue
+        return {}
+
+
+    def current_usage_bytes() -> int | None:
         for path in (
             "/sys/fs/cgroup/memory.current",
             "/sys/fs/cgroup/memory/memory.usage_in_bytes",
@@ -75,7 +147,17 @@ data:
             value = read_int(path)
             if value is not None:
                 return value
-        # Fallback when the container cgroup files are hidden: sum RSS.
+        return None
+
+
+    def working_set_from_usage(usage: int, stats: dict[str, int]) -> int:
+        inactive = stats.get("inactive_file")
+        if inactive is None:
+            inactive = stats.get("total_inactive_file", 0)
+        return max(0, usage - inactive)
+
+
+    def rss_sum_bytes() -> int | None:
         total = 0
         try:
             pids = [int(name) for name in os.listdir("/proc") if name.isdigit()]
@@ -84,6 +166,16 @@ data:
         for pid in pids:
             total += pid_rss_bytes(pid)
         return total or None
+
+
+    def working_set_bytes() -> int | None:
+        usage = current_usage_bytes()
+        stats = read_memory_stat()
+        if usage is not None and stats:
+            return working_set_from_usage(usage, stats)
+        # Fallback when cgroup files are hidden: process RSS excludes
+        # unused page cache, unlike memory.current.
+        return rss_sum_bytes()
 
 
     def node_memavailable_kb() -> int | None:
@@ -135,8 +227,38 @@ data:
         return False
 
 
-    def largest_victim(self_pid: int) -> tuple[int, str, int] | None:
-        best: tuple[int, str, int] | None = None
+    def classify(comm: str, cmdline: str) -> int:
+        haystack = f"{comm} {cmdline}".strip()
+        if TEST_CMD_RE.search(haystack):
+            return RANK_TEST
+        if AGENT_CMD_RE.search(haystack) or comm in {"claude", "codex"}:
+            return RANK_AGENT
+        if EMULATOR_CMD_RE.search(haystack) or comm.startswith("qemu-system"):
+            return RANK_EMULATOR
+        return RANK_OTHER
+
+
+    def pick_victim(
+        processes: list[tuple[int, str, str, int]],
+    ) -> tuple[int, str, int, int] | None:
+        best: tuple[int, str, int, int] | None = None
+        for pid, comm, cmdline, rss in processes:
+            if rss <= 0:
+                continue
+            rank = classify(comm, cmdline)
+            candidate = (rank, pid, comm or "unknown", rss)
+            if best is None or candidate[0] < best[0] or (
+                candidate[0] == best[0] and candidate[3] > best[3]
+            ):
+                best = candidate
+        if best is None:
+            return None
+        rank, pid, comm, rss = best
+        return pid, comm, rss, rank
+
+
+    def largest_victim(self_pid: int) -> tuple[int, str, int, int] | None:
+        processes: list[tuple[int, str, str, int]] = []
         try:
             pids = [int(name) for name in os.listdir("/proc") if name.isdigit()]
         except OSError:
@@ -145,54 +267,59 @@ data:
             comm = pid_comm(pid)
             if is_protected(pid, comm, self_pid):
                 continue
-            rss = pid_rss_bytes(pid)
-            if rss <= 0:
-                continue
-            if best is None or rss > best[2]:
-                best = (pid, comm or "unknown", rss)
-        return best
+            processes.append((pid, comm, pid_cmdline(pid), pid_rss_bytes(pid)))
+        return pick_victim(processes)
 
 
-    def under_pressure(usage: int | None, avail_kb: int | None) -> str | None:
-        if usage is not None and usage >= SOFT_LIMIT_BYTES:
+    def under_pressure(working_set: int | None, avail_kb: int | None) -> str | None:
+        if working_set is not None and working_set >= SOFT_LIMIT_BYTES:
             return (
-                f"cgroup usage {usage / (1024 ** 3):.2f} GiB "
+                f"working set {working_set / (1024 ** 3):.2f} GiB "
                 f">= soft limit {SOFT_LIMIT_BYTES / (1024 ** 3):.0f} GiB"
             )
         if (
             avail_kb is not None
             and avail_kb < NODE_MEMAVAIL_MIN_KB
-            and usage is not None
-            and usage >= NODE_PRESSURE_MIN_CGROUP_BYTES
+            and working_set is not None
+            and working_set >= NODE_PRESSURE_MIN_WORKING_SET_BYTES
         ):
             return (
                 f"node MemAvailable {avail_kb / 1024:.0f} MiB "
                 f"< {NODE_MEMAVAIL_MIN_KB / 1024:.0f} MiB "
-                f"and cgroup usage {usage / (1024 ** 3):.2f} GiB"
+                f"and working set {working_set / (1024 ** 3):.2f} GiB"
             )
         return None
+
+
+    def rank_name(rank: int) -> str:
+        return {
+            RANK_TEST: "test",
+            RANK_OTHER: "other",
+            RANK_AGENT: "agent",
+            RANK_EMULATOR: "emulator",
+        }.get(rank, "unknown")
 
 
     def main() -> int:
         self_pid = os.getpid()
         log(
-            "watching cgroup memory; "
+            "watching working set (memory.current - inactive_file); "
             f"soft limit {SOFT_LIMIT_BYTES / (1024 ** 3):.0f} GiB, "
             f"node MemAvailable floor {NODE_MEMAVAIL_MIN_KB / 1024:.0f} MiB"
         )
         while True:
-            usage = cgroup_usage_bytes()
+            working_set = working_set_bytes()
             avail_kb = node_memavailable_kb()
-            reason = under_pressure(usage, avail_kb)
+            reason = under_pressure(working_set, avail_kb)
             if reason:
                 victim = largest_victim(self_pid)
                 if victim is None:
                     log(f"{reason}; no killable process found")
                 else:
-                    pid, comm, rss = victim
+                    pid, comm, rss, rank = victim
                     log(
                         f"{reason}; SIGKILL pid={pid} comm={comm} "
-                        f"rss={rss / (1024 ** 3):.2f} GiB"
+                        f"rank={rank_name(rank)} rss={rss / (1024 ** 3):.2f} GiB"
                     )
                     try:
                         os.kill(pid, signal.SIGKILL)

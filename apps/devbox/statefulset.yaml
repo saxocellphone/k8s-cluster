@@ -77,8 +77,10 @@ spec:
           # image: ghcr.io/saxocellphone/devbox@sha256:...
           image: ghcr.io/saxocellphone/devbox:latest
           imagePullPolicy: Always
-          # Image ENTRYPOINT is sshd. Wrap it so the memory watchdog starts
-          # first; sshd remains the long-running session process.
+          # Image ENTRYPOINT is /usr/local/bin/devbox-entrypoint.sh and the
+          # image defines no CMD. command replaces ENTRYPOINT; start.sh starts
+          # the memory watchdog, then execs that same entrypoint and forwards
+          # "$@" so any future args still reach sshd setup.
           command:
             - /bin/bash
             - /opt/devbox-guard/start.sh
@@ -90,8 +92,8 @@ spec:
           # no swap. Idle usage outside this pod is ~3-4 GiB, and the node went
           # NotReady at 27.6 GiB devbox RSS while the old 28Gi cap was still
           # unreached. 24Gi leaves room for daemonsets, Longhorn, and kubelet.
-          # A 22Gi watchdog in the container SIGKILLs the largest unprotected
-          # process first so SSH sessions can survive a runaway test.
+          # A 22Gi working-set watchdog SIGKILLs a test process first so SSH
+          # sessions, coding agents, and the tester emulator can survive.
           resources:
             requests:
               cpu: "4"
