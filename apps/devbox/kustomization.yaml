@@ -4,6 +4,7 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - configmap.yaml
+  - memory-guard-configmap.yaml
   - pvc.yaml
   - service.yaml
   - statefulset.yaml

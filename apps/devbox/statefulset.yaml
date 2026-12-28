@@ -77,20 +77,28 @@ spec:
           # image: ghcr.io/saxocellphone/devbox@sha256:...
           image: ghcr.io/saxocellphone/devbox:latest
           imagePullPolicy: Always
+          # Image ENTRYPOINT is sshd. Wrap it so the memory watchdog starts
+          # first; sshd remains the long-running session process.
+          command:
+            - /bin/bash
+            - /opt/devbox-guard/start.sh
           ports:
             - name: ssh
               containerPort: 2222
               protocol: TCP
-          # talos-gpu-01 exposes ~30.5 GiB allocatable, so 28Gi is the practical
-          # ceiling until the BIOS UMA VRAM carveout is lowered. Limits can then
-          # be bumped to 80–96Gi if more system RAM is available to the node.
+          # talos-gpu-01 has ~31 GiB visible to Linux and ~30.5 GiB allocatable,
+          # no swap. Idle usage outside this pod is ~3-4 GiB, and the node went
+          # NotReady at 27.6 GiB devbox RSS while the old 28Gi cap was still
+          # unreached. 24Gi leaves room for daemonsets, Longhorn, and kubelet.
+          # A 22Gi watchdog in the container SIGKILLs the largest unprotected
+          # process first so SSH sessions can survive a runaway test.
           resources:
             requests:
               cpu: "4"
               memory: 8Gi
             limits:
               cpu: "24"
-              memory: 28Gi
+              memory: 24Gi
               # /dev/kvm from the kvm-device-plugin (apps/kvm-device-plugin),
               # for a hardware-accelerated Android emulator.
               devic.es/kvm: "1"
@@ -124,6 +132,9 @@ spec:
             - name: ssh-keys
               mountPath: /etc/devbox-ssh
               readOnly: true
+            - name: memory-guard
+              mountPath: /opt/devbox-guard
+              readOnly: true
       volumes:
         - name: home
           persistentVolumeClaim:
@@ -132,3 +143,7 @@ spec:
           configMap:
             name: devbox-ssh-keys
             defaultMode: 0444
+        - name: memory-guard
+          configMap:
+            name: devbox-memory-guard
+            defaultMode: 0555

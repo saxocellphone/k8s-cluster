@@ -1,0 +1,212 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: devbox-memory-guard
+  namespace: devbox
+data:
+  start.sh: |
+    #!/usr/bin/env bash
+    # Start the memory watchdog, then hand off to the image SSH entrypoint.
+    set -euo pipefail
+    /usr/bin/python3 /opt/devbox-guard/memory-watchdog.py &
+    exec /usr/local/bin/devbox-entrypoint.sh
+  memory-watchdog.py: |
+    #!/usr/bin/env python3
+    """Kill a runaway process before the node runs out of memory.
+
+    The cgroup hard limit is the backstop. This watchdog acts earlier so a
+    single test, compiler, or emulator is SIGKILLed while sshd stays up.
+    """
+    from __future__ import annotations
+
+    import os
+    import signal
+    import sys
+    import time
+
+    # Stay under the 24Gi container limit. TestHandOutlineShots previously
+    # peaked near 20.2 GiB, so 22 GiB leaves a little room for agents.
+    SOFT_LIMIT_BYTES = 22 * 1024 * 1024 * 1024
+    # Node died when the box was still under its old 28Gi cap. React if the
+    # host is about to stall even when this container is under the soft cap.
+    NODE_MEMAVAIL_MIN_KB = 2 * 1024 * 1024
+    # Do not punish an idle SSH session because some other pod ate the node.
+    NODE_PRESSURE_MIN_CGROUP_BYTES = 8 * 1024 * 1024 * 1024
+    POLL_SEC = 1.0
+    COOLDOWN_SEC = 3.0
+    try:
+        PAGE_SIZE = os.sysconf("SC_PAGE_SIZE")
+    except (ValueError, OSError):
+        PAGE_SIZE = 4096
+
+    # /proc/pid/comm is truncated to 15 characters.
+    PROTECTED_COMMS = {
+        "sshd",
+        "sshd-session",
+        "start.sh",
+        "devbox-entrypoi",
+    }
+
+
+    def log(msg: str) -> None:
+        sys.stderr.write(f"devbox-memory-guard: {msg}\n")
+        sys.stderr.flush()
+
+
+    def read_int(path: str) -> int | None:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                raw = fh.read().strip()
+        except OSError:
+            return None
+        if not raw or raw == "max":
+            return None
+        try:
+            return int(raw)
+        except ValueError:
+            return None
+
+
+    def cgroup_usage_bytes() -> int | None:
+        for path in (
+            "/sys/fs/cgroup/memory.current",
+            "/sys/fs/cgroup/memory/memory.usage_in_bytes",
+        ):
+            value = read_int(path)
+            if value is not None:
+                return value
+        # Fallback when the container cgroup files are hidden: sum RSS.
+        total = 0
+        try:
+            pids = [int(name) for name in os.listdir("/proc") if name.isdigit()]
+        except OSError:
+            return None
+        for pid in pids:
+            total += pid_rss_bytes(pid)
+        return total or None
+
+
+    def node_memavailable_kb() -> int | None:
+        try:
+            with open("/proc/meminfo", encoding="utf-8") as fh:
+                for line in fh:
+                    if line.startswith("MemAvailable:"):
+                        return int(line.split()[1])
+        except (OSError, ValueError, IndexError):
+            return None
+        return None
+
+
+    def pid_comm(pid: int) -> str:
+        try:
+            with open(f"/proc/{pid}/comm", encoding="utf-8") as fh:
+                return fh.read().strip()
+        except OSError:
+            return ""
+
+
+    def pid_cmdline(pid: int) -> str:
+        try:
+            with open(f"/proc/{pid}/cmdline", encoding="utf-8") as fh:
+                return fh.read().replace("\x00", " ").strip()
+        except OSError:
+            return ""
+
+
+    def pid_rss_bytes(pid: int) -> int:
+        try:
+            with open(f"/proc/{pid}/statm", encoding="utf-8") as fh:
+                rss_pages = int(fh.read().split()[1])
+        except (OSError, ValueError, IndexError):
+            return 0
+        return rss_pages * PAGE_SIZE
+
+
+    def is_protected(pid: int, comm: str, self_pid: int) -> bool:
+        if pid <= 1 or pid == self_pid:
+            return True
+        if comm in PROTECTED_COMMS:
+            return True
+        if comm.startswith("sshd"):
+            return True
+        cmdline = pid_cmdline(pid)
+        if "memory-watchdog.py" in cmdline or "devbox-entrypoint.sh" in cmdline:
+            return True
+        return False
+
+
+    def largest_victim(self_pid: int) -> tuple[int, str, int] | None:
+        best: tuple[int, str, int] | None = None
+        try:
+            pids = [int(name) for name in os.listdir("/proc") if name.isdigit()]
+        except OSError:
+            return None
+        for pid in pids:
+            comm = pid_comm(pid)
+            if is_protected(pid, comm, self_pid):
+                continue
+            rss = pid_rss_bytes(pid)
+            if rss <= 0:
+                continue
+            if best is None or rss > best[2]:
+                best = (pid, comm or "unknown", rss)
+        return best
+
+
+    def under_pressure(usage: int | None, avail_kb: int | None) -> str | None:
+        if usage is not None and usage >= SOFT_LIMIT_BYTES:
+            return (
+                f"cgroup usage {usage / (1024 ** 3):.2f} GiB "
+                f">= soft limit {SOFT_LIMIT_BYTES / (1024 ** 3):.0f} GiB"
+            )
+        if (
+            avail_kb is not None
+            and avail_kb < NODE_MEMAVAIL_MIN_KB
+            and usage is not None
+            and usage >= NODE_PRESSURE_MIN_CGROUP_BYTES
+        ):
+            return (
+                f"node MemAvailable {avail_kb / 1024:.0f} MiB "
+                f"< {NODE_MEMAVAIL_MIN_KB / 1024:.0f} MiB "
+                f"and cgroup usage {usage / (1024 ** 3):.2f} GiB"
+            )
+        return None
+
+
+    def main() -> int:
+        self_pid = os.getpid()
+        log(
+            "watching cgroup memory; "
+            f"soft limit {SOFT_LIMIT_BYTES / (1024 ** 3):.0f} GiB, "
+            f"node MemAvailable floor {NODE_MEMAVAIL_MIN_KB / 1024:.0f} MiB"
+        )
+        while True:
+            usage = cgroup_usage_bytes()
+            avail_kb = node_memavailable_kb()
+            reason = under_pressure(usage, avail_kb)
+            if reason:
+                victim = largest_victim(self_pid)
+                if victim is None:
+                    log(f"{reason}; no killable process found")
+                else:
+                    pid, comm, rss = victim
+                    log(
+                        f"{reason}; SIGKILL pid={pid} comm={comm} "
+                        f"rss={rss / (1024 ** 3):.2f} GiB"
+                    )
+                    try:
+                        os.kill(pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        log(f"pid {pid} already exited")
+                    except PermissionError:
+                        log(f"not allowed to kill pid {pid} comm={comm}")
+                time.sleep(COOLDOWN_SEC)
+                continue
+            time.sleep(POLL_SEC)
+
+
+    if __name__ == "__main__":
+        try:
+            raise SystemExit(main())
+        except KeyboardInterrupt:
+            raise SystemExit(0)
