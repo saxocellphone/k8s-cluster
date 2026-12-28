@@ -1,0 +1,141 @@
+# Official ARC runner scale set (gha-runner-scale-set).
+# runs-on label is runnerScaleSetName (must stay hk-mahjong-runners).
+# https://github.com/actions/actions-runner-controller/tree/master/charts/gha-runner-scale-set
+
+githubConfigUrl: https://github.com/saxocellphone/hk-mahjong
+
+# Pre-created by KSOPS from github-app-secret.yaml (see README.md).
+githubConfigSecret: arc-github-app
+
+runnerScaleSetName: hk-mahjong-runners
+
+minRunners: 0
+maxRunners: 1
+
+# Argo CD renders Helm with `helm template`, so the chart cannot look up
+# the live controller ServiceAccount. Pin the names from the controller
+# release (`arc` in namespace arc-systems).
+controllerServiceAccount:
+  namespace: arc-systems
+  name: arc-gha-rs-controller
+
+# hk-mahjong CI on main builds/pushes Docker images (docker/build-push-action)
+# and previously ran a Postgres service container. Both need a Docker daemon,
+# which the default ARC runner image does not provide. DinD is required.
+#
+# containerMode.type=dind injects the DinD spec and ignores most template
+# overrides (resources, work volume). Leave containerMode unset and spell
+# out the Kubernetes >= 1.29 sidecar form so requests/limits, affinity,
+# and the ephemeral work volume apply. Cluster kubelet is v1.34.1.
+template:
+  spec:
+    # Longhorn only schedules on Talos workers with iscsi-tools. Combined
+    # with the hostname exclusion below this lands on talos-gcx-zwd or
+    # talos-worker-pve191-01 — never carbon-node or talos-gpu-01.
+    nodeSelector:
+      extensions.talos.dev/iscsi-tools: v0.2.0
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: kubernetes.io/hostname
+                  operator: NotIn
+                  values:
+                    - carbon-node
+                    - talos-gpu-01
+    initContainers:
+      - name: init-dind-externals
+        image: ghcr.io/actions/actions-runner:2.338.1
+        command: ["cp", "-r", "/home/runner/externals/.", "/home/runner/tmpDir/"]
+        volumeMounts:
+          - name: dind-externals
+            mountPath: /home/runner/tmpDir
+      - name: dind
+        image: docker:dind
+        args:
+          - dockerd
+          - --host=unix:///var/run/docker.sock
+          - --group=$(DOCKER_GROUP_GID)
+        env:
+          - name: DOCKER_GROUP_GID
+            value: "123"
+        securityContext:
+          privileged: true
+        restartPolicy: Always
+        startupProbe:
+          exec:
+            command:
+              - docker
+              - info
+          initialDelaySeconds: 0
+          failureThreshold: 24
+          periodSeconds: 5
+        resources:
+          requests:
+            cpu: 250m
+            memory: 512Mi
+          limits:
+            memory: 1Gi
+        volumeMounts:
+          - name: work
+            mountPath: /home/runner/_work
+          - name: dind-sock
+            mountPath: /var/run
+          - name: dind-externals
+            mountPath: /home/runner/externals
+    containers:
+      - name: runner
+        image: ghcr.io/actions/actions-runner:2.338.1
+        command: ["/home/runner/run.sh"]
+        env:
+          - name: DOCKER_HOST
+            value: unix:///var/run/docker.sock
+          - name: RUNNER_WAIT_FOR_DOCKER_IN_SECONDS
+            value: "120"
+        resources:
+          requests:
+            cpu: "2"
+            memory: 4Gi
+          # 20Gi would not fit: terraform/proxmox/vms.tf gives the remaining
+          # workers 8192 MiB (talos-gcx-zwd) and 10240 MiB
+          # (talos-worker-pve191-01). carbon-node (15 GiB) and talos-gpu-01
+          # (~32 GiB) are excluded. 6Gi runner + 1Gi dind leaves headroom
+          # on the 10 GiB worker; UI tests that need 13-20 GiB cannot run
+          # on these nodes without raising VM memory or relaxing placement.
+          limits:
+            memory: 6Gi
+        volumeMounts:
+          - name: work
+            mountPath: /home/runner/_work
+          - name: dind-sock
+            mountPath: /var/run
+    volumes:
+      - name: work
+        ephemeral:
+          volumeClaimTemplate:
+            spec:
+              accessModes: ["ReadWriteOnce"]
+              storageClassName: longhorn-single-replica
+              resources:
+                requests:
+                  # Gradle/Android SDK + Docker image layers. Matches the
+                  # android-emulator data PVC size in this repo.
+                  storage: 40Gi
+      - name: dind-sock
+        emptyDir: {}
+      - name: dind-externals
+        emptyDir: {}
+
+listenerTemplate:
+  spec:
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: kubernetes.io/hostname
+                  operator: NotIn
+                  values:
+                    - carbon-node
+                    - talos-gpu-01

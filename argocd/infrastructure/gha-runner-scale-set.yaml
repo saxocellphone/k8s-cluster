@@ -1,0 +1,40 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gha-runner-scale-set
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: default
+  sources:
+    # Public OCI chart. Argo CD repoURL omits the oci:// prefix.
+    # Upstream install URL:
+    # oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set
+    # Helm release name is the default runs-on label; runnerScaleSetName
+    # in values.yaml is also set to hk-mahjong-runners.
+    - repoURL: ghcr.io/actions/actions-runner-controller-charts
+      chart: gha-runner-scale-set
+      targetRevision: 0.15.1
+      helm:
+        releaseName: hk-mahjong-runners
+        valueFiles:
+          - $values/infrastructure/gha-runner-scale-set/values.yaml
+    - repoURL: https://github.com/saxocellphone/k8s-cluster.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: arc-runners
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: privileged
+        pod-security.kubernetes.io/audit: privileged
+        pod-security.kubernetes.io/warn: privileged
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
