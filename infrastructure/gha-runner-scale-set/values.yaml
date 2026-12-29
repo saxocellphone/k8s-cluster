@@ -30,8 +30,9 @@ controllerServiceAccount:
 template:
   spec:
     # Longhorn only schedules on Talos workers with iscsi-tools. Combined
-    # with the hostname exclusion below this lands on talos-gcx-zwd or
-    # talos-worker-pve191-01 — never carbon-node or talos-gpu-01.
+    # with the hostname exclusion below this lands on
+    # talos-worker-pve226-01 or talos-worker-pve191-01 — never carbon-node
+    # or talos-gpu-01.
     nodeSelector:
       extensions.talos.dev/iscsi-tools: v0.2.0
     affinity:
@@ -73,10 +74,10 @@ template:
           periodSeconds: 5
         resources:
           requests:
-            cpu: 250m
-            memory: 512Mi
-          limits:
+            cpu: 100m
             memory: 1Gi
+          limits:
+            memory: 3Gi
         volumeMounts:
           - name: work
             mountPath: /home/runner/_work
@@ -95,14 +96,22 @@ template:
             value: "120"
         resources:
           requests:
-            cpu: "2"
-            memory: 4Gi
-          # 20Gi would not fit: terraform/proxmox/vms.tf gives the remaining
-          # workers 8192 MiB (talos-gcx-zwd) and 10240 MiB
-          # (talos-worker-pve191-01). carbon-node (15 GiB) and talos-gpu-01
-          # (~32 GiB) are excluded. 6Gi runner + 1Gi dind leaves headroom
-          # on the 10 GiB worker; UI tests that need 13-20 GiB cannot run
-          # on these nodes without raising VM memory or relaxing placement.
+            # Both eligible workers are small: talos-worker-pve191-01 has
+            # 1.95 CPU allocatable and talos-worker-pve226-01 has 2.95, and
+            # most of that is already requested. A 2 CPU request would leave the
+            # runner Pending. Limits are unset, so the job can still use
+            # idle CPU.
+            cpu: 250m
+            memory: 2Gi
+          # 20Gi would not fit: the eligible workers are 10240 MiB
+          # (talos-worker-pve191-01) and 8192 MiB (talos-worker-pve226-01).
+          # carbon-node (15 GiB) and talos-gpu-01 (~32 GiB) are excluded.
+          # Docker builds run inside the dind sidecar, so dind gets 3Gi and
+          # the runner keeps 6Gi for the -race server tests. Pod requests
+          # are 2Gi + 1Gi memory and 350m CPU, which fits the unrequested
+          # capacity on talos-worker-pve191-01. UI tests that need 13-20 GiB
+          # cannot run on these nodes without raising VM memory or relaxing
+          # placement.
           limits:
             memory: 6Gi
         volumeMounts:
