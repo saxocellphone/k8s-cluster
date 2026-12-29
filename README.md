@@ -176,6 +176,8 @@ SOPS_AGE_KEY_FILE=./key.txt sops -e -i path/to/new-secret.yaml
 | CloudNativePG | PostgreSQL operator |
 | kube-prometheus-stack | Prometheus + Grafana monitoring and alerting |
 | Rancher | Cluster management UI |
+| ARC controller | GitHub Actions runner scale set controller (`arc-systems`) |
+| ARC scale set | `hk-mahjong-runners` for saxocellphone/hk-mahjong CI (`arc-runners`; runner pods on `talos-gpu-01`) |
 
 Internal services are reachable at `*.k8s.home`; a subset is exposed externally through the Cloudflare Tunnel.
 

@@ -14,9 +14,10 @@ flags:
   logLevel: info
   logFormat: text
 
-# Keep the controller off the bastion and the GPU/devbox node, matching
-# the runner scale set. carbon-node also has the systemd-resolved DNS
-# loop that already keeps CoreDNS off that host.
+# Keep the controller off the bastion and the GPU/devbox node. Runner
+# pods now pin to talos-gpu-01; the controller and listener stay off it.
+# carbon-node also has the systemd-resolved DNS loop that already keeps
+# CoreDNS off that host.
 affinity:
   nodeAffinity:
     requiredDuringSchedulingIgnoredDuringExecution:

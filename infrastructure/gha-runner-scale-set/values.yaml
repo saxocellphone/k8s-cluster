@@ -14,7 +14,8 @@ maxRunners: 1
 
 # Argo CD renders Helm with `helm template`, so the chart cannot look up
 # the live controller ServiceAccount. Pin the names from the controller
-# release (`arc` in namespace arc-systems).
+# release (`arc` in namespace arc-systems). Chart 0.15.1 creates
+# ServiceAccount `arc-gha-rs-controller`.
 controllerServiceAccount:
   namespace: arc-systems
   name: arc-gha-rs-controller
@@ -25,25 +26,36 @@ controllerServiceAccount:
 #
 # containerMode.type=dind injects the DinD spec and ignores most template
 # overrides (resources, work volume). Leave containerMode unset and spell
-# out the Kubernetes >= 1.29 sidecar form so requests/limits, affinity,
-# and the ephemeral work volume apply. Cluster kubelet is v1.34.1.
+# out the Kubernetes >= 1.29 sidecar form so requests/limits, placement,
+# and the work volume apply. Cluster kubelet is v1.34.1.
+#
+# Chart 0.15.1 copies every template.spec key except containers, volumes,
+# initContainers, and serviceAccountName, so pod-level resources,
+# nodeSelector, and tolerations reach the EphemeralRunner pod spec.
 template:
   spec:
-    # Longhorn only schedules on Talos workers with iscsi-tools. Combined
-    # with the hostname exclusion below this lands on talos-gcx-zwd or
-    # talos-worker-pve191-01 — never carbon-node or talos-gpu-01.
+    # Pin to the Strix Halo node. It has ~30.5Gi allocatable and 32 CPUs.
+    # The accelerator taint keeps general workloads off this host; the
+    # matching toleration is required or the runner stays Pending.
     nodeSelector:
-      extensions.talos.dev/iscsi-tools: v0.2.0
-    affinity:
-      nodeAffinity:
-        requiredDuringSchedulingIgnoredDuringExecution:
-          nodeSelectorTerms:
-            - matchExpressions:
-                - key: kubernetes.io/hostname
-                  operator: NotIn
-                  values:
-                    - carbon-node
-                    - talos-gpu-01
+      kubernetes.io/hostname: talos-gpu-01
+    tolerations:
+      - key: accelerator
+        operator: Equal
+        value: amd-strix-halo
+        effect: NoSchedule
+    # Kubernetes 1.34 PodLevelResources (beta, on by default) lets runner
+    # and dind share one memory budget. The 5Gi cap plus devbox-0's 24Gi
+    # limit stays inside ~30.5Gi allocatable. Pod request must be >= the
+    # aggregate container memory requests (3Gi runner + 1Gi dind). Each
+    # container limit must be <= the pod limit; the sum of container
+    # limits may exceed 5Gi so a Docker build can borrow unused runner
+    # memory, and vice versa.
+    resources:
+      requests:
+        memory: 4Gi
+      limits:
+        memory: 5Gi
     initContainers:
       - name: init-dind-externals
         image: ghcr.io/actions/actions-runner:2.338.1
@@ -74,9 +86,11 @@ template:
         resources:
           requests:
             cpu: 250m
-            memory: 512Mi
-          limits:
             memory: 1Gi
+          limits:
+            # Go image builds and the Postgres 16 service container run
+            # here. 1Gi was too small; 3Gi is under the 5Gi pod cap.
+            memory: 3Gi
         volumeMounts:
           - name: work
             mountPath: /home/runner/_work
@@ -84,6 +98,8 @@ template:
             mountPath: /var/run
           - name: dind-externals
             mountPath: /home/runner/externals
+          - name: dind-lib
+            mountPath: /var/lib/docker
     containers:
       - name: runner
         image: ghcr.io/actions/actions-runner:2.338.1
@@ -96,15 +112,12 @@ template:
         resources:
           requests:
             cpu: "2"
-            memory: 4Gi
-          # 20Gi would not fit: terraform/proxmox/vms.tf gives the remaining
-          # workers 8192 MiB (talos-gcx-zwd) and 10240 MiB
-          # (talos-worker-pve191-01). carbon-node (15 GiB) and talos-gpu-01
-          # (~32 GiB) are excluded. 6Gi runner + 1Gi dind leaves headroom
-          # on the 10 GiB worker; UI tests that need 13-20 GiB cannot run
-          # on these nodes without raising VM memory or relaxing placement.
+            memory: 3Gi
           limits:
-            memory: 6Gi
+            # Full suite peaks around 2.4GiB after saxocellphone/hk-mahjong#115.
+            # 4Gi leaves room for the runner process; the pod cgroup still
+            # caps runner+dind at 5Gi.
+            memory: 4Gi
         volumeMounts:
           - name: work
             mountPath: /home/runner/_work
@@ -112,21 +125,28 @@ template:
             mountPath: /var/run
     volumes:
       - name: work
-        ephemeral:
-          volumeClaimTemplate:
-            spec:
-              accessModes: ["ReadWriteOnce"]
-              storageClassName: longhorn-single-replica
-              resources:
-                requests:
-                  # Gradle/Android SDK + Docker image layers. Matches the
-                  # android-emulator data PVC size in this repo.
-                  storage: 40Gi
+        emptyDir:
+          # Node-local scratch for checkout and job files. talos-gpu-01
+          # EPHEMERAL is capped at 400GiB (talos/longhorn-disk-patch-gpu.yaml),
+          # so 40Gi matches the old Longhorn claim without an iSCSI attach.
+          # Longhorn instance-managers on this node have correlated with
+          # hangs (infrastructure/longhorn/values.yaml).
+          sizeLimit: 40Gi
       - name: dind-sock
         emptyDir: {}
       - name: dind-externals
         emptyDir: {}
+      - name: dind-lib
+        emptyDir:
+          # docker:dind stores image layers in /var/lib/docker. Without
+          # this mount they land on the container writable layer and are
+          # not bounded by the work volume.
+          sizeLimit: 40Gi
 
+# Listener pods are created in the controller namespace (arc-systems),
+# not arc-runners. Keep them off carbon-node (DNS loop) and talos-gpu-01
+# (devbox / memory-pressure history). No GPU toleration, so the taint
+# also excludes talos-gpu-01.
 listenerTemplate:
   spec:
     affinity:
