@@ -32,7 +32,7 @@ Until the encrypted secret exists, the `arc-runners` Application cannot sync.
 
 ## Capacity
 
-`terraform/proxmox/vms.tf` sizes the eligible workers at 8 GiB (`talos-gcx-zwd`) and 10 GiB (`talos-worker-pve191-01`). A 20 GiB runner memory limit cannot schedule there. The runner container requests 2 CPU / 4 GiB and is limited to 6 GiB, plus a 1 GiB DinD sidecar. Heavy UI/screenshot tests that need 13–20 GiB will not fit until worker RAM is raised or placement is relaxed.
+`terraform/proxmox/vms.tf` sizes the eligible workers at 10 GiB (`talos-worker-pve191-01`) and 8 GiB (`talos-worker-pve226-01`, formerly `talos-gcx-zwd`). A 20 GiB runner memory limit cannot schedule there. The runner container requests 250m CPU / 2 GiB and is limited to 6 GiB. The DinD sidecar, which runs the Docker builds, requests 100m CPU / 1 GiB and is limited to 3 GiB. Heavy UI/screenshot tests that need 13–20 GiB will not fit until worker RAM is raised or placement is relaxed.
 
 Jobs are serialized (`minRunners: 0`, `maxRunners: 1`). Work data uses a 40 GiB ephemeral Longhorn volume.
 
