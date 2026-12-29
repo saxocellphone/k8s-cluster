@@ -66,15 +66,13 @@ text = open(sys.argv[1]).read()
 m = re.search(r'(?ms)^\s*private-key\.pem:\s*\|\s*\n(.*)\Z', text)
 if not m:
     sys.exit("could not read private-key.pem from decrypted actions-runner secret")
+import textwrap
 lines = []
 for line in m.group(1).splitlines():
-    if line.startswith("sops:"):
+    if line.startswith("sops:") or (line and not line[0].isspace()):
         break
-    if line.startswith("    "):
-        lines.append(line[4:])
-    else:
-        lines.append(line)
-open(sys.argv[2], "w").write("\n".join(lines).rstrip() + "\n")
+    lines.append(line)
+open(sys.argv[2], "w").write(textwrap.dedent("\n".join(lines)).strip() + "\n")
 PY
   chmod 600 "$pem_file"
 elif [[ $# -eq 3 && -f $3 ]]; then
