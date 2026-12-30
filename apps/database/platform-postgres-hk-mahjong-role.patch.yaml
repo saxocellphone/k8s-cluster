@@ -6,6 +6,7 @@
 # There is no PgBouncer Pooler. Phase 1 connects to platform-postgres-rw.
 # passwordSecret hk-mahjong-db-creds is the SOPS basic-auth Secret for the
 # live dev role. passwordSecret hk-mahjong-prod-db-creds is the production role.
+# passwordSecret runko-db-creds is the Runko role on the same cluster.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
@@ -24,3 +25,8 @@ spec:
         login: true
         passwordSecret:
           name: hk-mahjong-prod-db-creds
+      - name: runko
+        ensure: present
+        login: true
+        passwordSecret:
+          name: runko-db-creds

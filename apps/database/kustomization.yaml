@@ -5,11 +5,13 @@ resources:
   - namespace.yaml
   - platform-postgres.yaml
   - hk-mahjong-database.yaml
+  - runko-database.yaml
 
 generators:
   - secret-generator.yaml
   - hk-mahjong-db-creds-generator.yaml
   - hk-mahjong-prod-db-creds-generator.yaml
+  - runko-db-creds-generator.yaml
 
 patches:
   - path: platform-postgres-hk-mahjong-role.patch.yaml

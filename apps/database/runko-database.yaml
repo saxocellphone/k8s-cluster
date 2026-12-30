@@ -1,0 +1,12 @@
+# Database on the shared Cluster/platform-postgres. No per-app cluster and no PVC.
+# Role runko owns database runko. runkod applies its own schema on boot.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: runko
+  namespace: database
+spec:
+  name: runko
+  owner: runko
+  cluster:
+    name: platform-postgres
