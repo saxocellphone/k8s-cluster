@@ -28,6 +28,7 @@ k8s-cluster/
 │   ├── coturn/                 #   TURN/STUN relay for WebRTC
 │   ├── gaming/                 #   Game-server sandbox (Docker-in-Docker)
 │   ├── hk-mahjong/             #   Hong Kong mahjong (static wasm)
+│   ├── monorepo-platform/      #   Runko (maas-dev): runkod, web, Zoekt, git PVC
 │   ├── cloudflared/            #   Cloudflare Tunnel (external access)
 │   ├── terraform-state/        #   MinIO S3 backend for Terraform state
 │   ├── amd-gpu-device-plugin/  #   AMD GPU scheduling
@@ -161,6 +162,7 @@ SOPS_AGE_KEY_FILE=./key.txt sops -e -i path/to/new-secret.yaml
 | cloudflared | Cloudflare Tunnel exposing select services externally behind CF Access |
 | terraform-state | MinIO (S3-compatible) backend for Terraform state |
 | amd-gpu-device-plugin | Advertises AMD GPUs to the scheduler for the inference workloads |
+| monorepo-platform | Runko (`maas-dev`): runkod, web UI, Zoekt, git-storage PVC; database on shared `platform-postgres` |
 | devbox | Strix Halo (`talos-gpu-01`) agent SSH devbox for Claude Code, Codex, and Go/Node builds |
 
 ### Infrastructure (`infrastructure/`, Helm)

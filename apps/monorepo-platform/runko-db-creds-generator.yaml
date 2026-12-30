@@ -1,0 +1,13 @@
+# ksops generator for the namespace-local copy of runko-db-creds.
+# Same username and password as apps/database/runko-db-creds-secret.yaml.
+# Kubernetes Secrets are namespace-scoped, so runkod cannot read the database namespace copy.
+apiVersion: viaduct.ai/v1
+kind: ksops
+metadata:
+  name: runko-db-creds-generator
+  annotations:
+    config.kubernetes.io/function: |
+      exec:
+        path: ksops
+files:
+  - ./runko-db-creds-secret.yaml
