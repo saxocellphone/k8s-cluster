@@ -66,6 +66,30 @@ RUN curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" -o /tmp/go
     && npm install -g @anthropic-ai/claude-code @openai/codex \
     && npm cache clean --force
 
+# Google Antigravity CLI. Install system-wide because the persistent home
+# volume hides files placed in /home/dev during the build. /usr/local/bin is
+# already on PATH for both bash and fish.
+RUN set -eu; \
+    if [ ! -x /usr/local/bin/agy ]; then \
+        agy_tmp="$(mktemp -d)"; \
+        trap 'rm -rf "$agy_tmp"' EXIT; \
+        curl -fsSL https://antigravity.google/cli/install.sh -o "$agy_tmp/install.sh"; \
+        mkdir -p "$agy_tmp/home"; \
+        sed -i \
+            -e 's@"$BINARY_PATH" install --dir "$CUSTOM_DIR" || true@"$BINARY_PATH" install --dir "$CUSTOM_DIR" --skip-path --skip-aliases@' \
+            "$agy_tmp/install.sh"; \
+        grep -Fq '"$BINARY_PATH" install --dir "$CUSTOM_DIR" --skip-path --skip-aliases' "$agy_tmp/install.sh"; \
+        HOME="$agy_tmp/home" bash "$agy_tmp/install.sh" --dir /usr/local/bin; \
+        rm -rf "$agy_tmp"; \
+        trap - EXIT; \
+    fi; \
+    test -x /usr/local/bin/agy; \
+    chmod 0755 /usr/local/bin/agy; \
+    /usr/local/bin/agy --version
+
+# The devbox has no desktop keyring; store sign-in credentials on the home PVC.
+ENV AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1
+
 # Official ubuntu:24.04 ships an `ubuntu` user at UID/GID 1000; replace it.
 RUN if id -u ubuntu >/dev/null 2>&1; then userdel -r ubuntu; fi \
     && if getent group ubuntu >/dev/null 2>&1; then groupdel ubuntu; fi \
@@ -83,9 +107,11 @@ RUN chmod 0644 /etc/ssh/sshd_config_devbox \
     && printf '%s\n' \
         'export PATH="/usr/local/go/bin:/usr/local/bin:$PATH"' \
         'export HOME="/home/dev"' \
+        'export AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1' \
         > /etc/profile.d/devbox.sh \
     && printf '%s\n' \
         'set -gx PATH /usr/local/go/bin /usr/local/bin $PATH' \
+        'set -gx AGY_CLI_FORCE_FILE_TOKEN_STORAGE 1' \
         > /etc/fish/conf.d/devbox.fish
 
 EXPOSE 2222
