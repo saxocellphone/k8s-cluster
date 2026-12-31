@@ -26,6 +26,6 @@ images:
   # dev
   - name: ghcr.io/saxocellphone/hk-mahjong-dev
     newTag: dev
-    digest: sha256:e0af5971265926977052cb0257a9005aef511d78e9f66c9f5b7844dcaed825cd
+    digest: sha256:3d552382702c13bff8110470ff7f2367ddb4cc83c265b099a182aed1d451f103
   - name: ghcr.io/saxocellphone/hk-mahjong-server-dev
-    digest: sha256:fcd05e8ded02694a34ef673fa895a92e9d5f65e9c8efd3d5ed2e54a086cce8bf
+    digest: sha256:342dded9061c5435280729d76375689a327d3dfa1a3de56eeb6e6cfd09fdd04c
