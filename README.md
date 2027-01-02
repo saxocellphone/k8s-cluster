@@ -220,6 +220,7 @@ The `talos/` directory contains Talos Linux machine configurations for reference
 | longhorn-disk-patch-gcx.yaml | Dedicated Longhorn disk for talos-gcx-zwd |
 | longhorn-disk-patch-pik.yaml | Dedicated Longhorn disk for talos-pik-q76 |
 | longhorn-schematic.yaml | Talos schematic with extensions |
+| watchdog-patch-gpu.yaml | Hardware watchdog for talos-gpu-01 (5 minute timeout) |
 
 ## Adding a New Application
 
