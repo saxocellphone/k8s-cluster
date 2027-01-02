@@ -63,7 +63,7 @@ data:
         # KiB/s — matches the pod's bandwidth CNI annotations (50M egress /
         # 100M ingress) so qBit shapes internally instead of overflowing the
         # CNI bucket in bursts.
-        ('BitTorrent', r'Session\GlobalDLSpeedLimit', '11719'),
+        ('BitTorrent', r'Session\GlobalDLSpeedLimit', '5120'),
         ('BitTorrent', r'Session\GlobalUPSpeedLimit', '5860'),
         # UPnP/NAT-PMP can't traverse the VPN; just LAN multicast noise.
         ('Network', 'PortForwardingEnabled', 'false'),
