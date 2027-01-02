@@ -213,6 +213,13 @@ spec:
                 name: hk-mahjong-server
                 port:
                   number: 80
+          - path: /hkmj.v1.TelemetryService
+            pathType: Prefix
+            backend:
+              service:
+                name: hk-mahjong-server
+                port:
+                  number: 80
 ---
 # Scraped by kube-prometheus-stack in namespace monitoring.
 # The release label must match Prometheus's ServiceMonitor selector.
