@@ -3,7 +3,7 @@
 # timeout; if it stops feeding, the hardware resets the node after 5 minutes.
 #
 # Apply from carbon (no reboot required):
-#   ~/.local/bin/talosctl -e 192.168.8.180 -n 192.168.8.180 patch mc #     --mode no-reboot --patch @talos/watchdog-patch-gpu.yaml
+#   ~/.local/bin/talosctl -e 192.168.8.180 -n 192.168.8.180 patch mc --mode no-reboot --patch @talos/watchdog-patch-gpu.yaml
 apiVersion: v1alpha1
 kind: WatchdogTimerConfig
 device: /dev/watchdog0
