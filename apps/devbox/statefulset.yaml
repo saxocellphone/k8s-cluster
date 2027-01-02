@@ -92,8 +92,9 @@ spec:
           # no swap. Idle usage outside this pod is ~3-4 GiB, and the node went
           # NotReady at 27.6 GiB devbox RSS while the old 28Gi cap was still
           # unreached. 24Gi leaves room for daemonsets, Longhorn, and kubelet.
-          # A 22Gi working-set watchdog SIGKILLs a test process first so SSH
-          # sessions, coding agents, and the tester emulator can survive.
+          # A 22Gi working-set watchdog SIGKILLs a meaningful test process
+          # first so SSH sessions, coding agents, and the tester emulator
+          # can survive. Classification uses the executable, not prompt text.
           resources:
             requests:
               cpu: "4"
