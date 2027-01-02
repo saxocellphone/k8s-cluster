@@ -21,6 +21,8 @@ gpuAcceleratorToleration: &gpuAcceleratorToleration
 defaultSettings:
   defaultDataPath: /var/mnt/longhorn
   defaultReplicaCount: 2
+  # Longhorn 1.11.2 defaults to 5. Limits each node to one replica rebuild.
+  concurrentReplicaRebuildPerNodeLimit: 1
   nodeDownPodDeletionPolicy: delete-both-statefulset-and-deployment-pod
   systemManagedComponentsNodeSelector: extensions.talos.dev/iscsi-tools:v0.2.0
   # Format: key=value:effect (semicolon-separated for multiple). Applies to
