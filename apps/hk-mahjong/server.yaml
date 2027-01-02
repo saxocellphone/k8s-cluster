@@ -1,4 +1,4 @@
-# Production game server. One replica, Recreate, no PVC.
+# Production game server. One replica, RollingUpdate, no PVC.
 # Image digest is pinned by nazzaro/hk-mahjong .github/workflows/release-images.yml
 # on ghcr.io/saxocellphone/hk-mahjong-server. The image is built without -tags devmode.
 # Database hk_mahjong is owned by role hk_mahjong_prod and is separate from
@@ -15,10 +15,13 @@ metadata:
     app.kubernetes.io/part-of: hk-mahjong
 spec:
   replicas: 1
-  # Single-replica sticky in-memory rooms: Recreate prevents two pods from
-  # running concurrently and splitting room ownership or racing on drain checkpoints.
+  # The server holds a lease (MAH-218), so a new pod can start before the old
+  # one stops without two servers owning games. Same as server-dev.yaml.
   strategy:
-    type: Recreate
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       app: hk-mahjong-server
